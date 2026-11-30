@@ -22,6 +22,7 @@ lints the whole tree against the failure modes that rotted the previous catalog
 |---|---|
 | **policyengine** | The canonical Python interface: `pe.us/uk.calculate_household`, population `Simulation` + `economic_impact_analysis` + `calculate_budgetary_impact`, Microcosm datasets, regional analysis, reform formats, MicroSeries weighting discipline |
 | **policyengine-prior-scores** | Published reform-score anchors (JCT/CBO/TPC/PE) and the scorekeepers registry, with comparability caveats |
+| **policyengine-paper-audit** | Auditing the tax and benefit computations in academic papers and policy documents: inclusion decision prompt and validator, coverage limits, claim-by-claim audit and report |
 
 ### Domain knowledge
 
