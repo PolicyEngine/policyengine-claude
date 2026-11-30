@@ -15,9 +15,11 @@ from pathlib import Path
 
 
 def normalize_inputs(values, variable, default_period: str) -> dict:
-    """Require explicit intent for annual inputs to monthly variables; never guess units."""
+    """Require explicit month keys or a year expansion for monthly variables."""
     unit = str(variable.definition_period).lower()
     if not isinstance(values, dict):
+        if unit == "month":
+            raise ValueError("Monthly variable requires explicit period keys")
         values = {"ETERNITY" if unit == "eternity" else default_period: values}
     result = {}
     for period, value in values.items():
@@ -26,12 +28,12 @@ def normalize_inputs(values, variable, default_period: str) -> dict:
             "eternity"
             if period.upper() == "ETERNITY"
             else "year"
-            if re.fullmatch(r"\d{4}", period)
+            if re.fullmatch(r"[0-9]{4}", period)
             else "month"
-            if re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", period)
+            if re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", period)
             else None
         )
-        if period_unit is None:
+        if period_unit is None or period.startswith("0000"):
             raise ValueError(
                 f"Unsupported input period {period!r}; use YYYY, YYYY-MM or ETERNITY"
             )
@@ -138,7 +140,7 @@ def run_cases(
             "name": case["name"],
             "control": control,
             "conditions": case.get("conditions", []),
-            "raw_inputs": case["situation"],
+            "raw_inputs": case.get("situation"),
             "outputs": {},
         }
         try:
