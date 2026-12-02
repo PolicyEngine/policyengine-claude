@@ -242,6 +242,10 @@ pov_b = base.calc("spm_unit_is_in_spm_poverty", period=Y, map_to="person")[child
   skill). Run each scenario.
 - Microsimulation uses tens of GB of RAM. Run one pipeline at a time. In testing, one year of
   baseline plus reform took 19 minutes and 35 GB on a 128 GB machine.
+- PolicyEngine always runs on its own dataset (default `populace_us_2024`), never on the
+  paper's. A paper built on another dataset (ACS, SIPP, PSID, IRS tax microdata) can differ
+  in levels for that reason alone. Record the paper's dataset in the spec and compare
+  changes first.
 - Compare changes as well as levels. A different data year moves the baseline level (for
   example child SPM poverty 15.8% in the 2024 data against 13.7% in a paper using older
   data), while the change from the policy can still match (−4.8 pp against −4.6 pp).
@@ -287,7 +291,7 @@ Classify each claim:
 | Status | Meaning |
 |---|---|
 | `MATCH` | Within tolerance. |
-| `EXPLAINED` | Outside tolerance, and a documented difference explains it: law year, data year, income concept, unit of analysis, take-up assumption, or a rule that the paper states differently on purpose. Name the difference. |
+| `EXPLAINED` | Outside tolerance, and a documented difference explains it: law year, data year, dataset (for example ACS, SIPP, PSID or IRS tax microdata against PolicyEngine's `populace_us_2024`), income concept, unit of analysis, take-up assumption, or a rule that the paper states differently on purpose. Name the difference. |
 | `DISCREPANCY` | Outside tolerance, and no documented difference explains it. A candidate paper error. |
 | `PE_GAP` | PolicyEngine is missing or wrong on the rule. File it as a model issue, not a paper finding. |
 
