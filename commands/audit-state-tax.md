@@ -20,7 +20,7 @@ A gap that predates the tax year is a lead, not a core finding: a rule the formu
   - **State and tax year** with no PR number, e.g. `or 2026`: audit the default branch. Use it to find what a new tax year changed before any PR exists.
 
   One run audits one state and one tax year.
-- **PDF URL** (optional): the state's instruction booklet or tax guide. Without it, source agents find the official documents in Phase 2. Either way, audit agents look up further official sources themselves when a value needs one.
+- **PDF URL** (optional): the state's instruction booklet or tax guide. Without it, source agents find the official documents in Phase 2. Either way, a source agent looks for the forms and schedules that single credits and deductions have of their own, and audit agents look up further official sources themselves when a value needs one.
 - **Options**:
   - `--full`: audit every implemented income tax parameter for the state, not only the PR's changes. A state target always audits in full.
   - `--local`: show findings locally and skip the GitHub comment. A state target is always local.
@@ -80,7 +80,7 @@ A run should finish within 40 minutes. Two waits set the pace, the source search
 | Step | Minutes |
 |---|---|
 | Set up, snapshot and model values | 3 |
-| Source search, two agents in parallel | 10 |
+| Source search, up to three agents in parallel | 10 |
 | Validate the booklet, split the files, write the brief | 3 |
 | Audit agents, all in parallel | 12 |
 | Reconcile, verify mismatches, write the report | 10 |
@@ -169,9 +169,9 @@ Append `ST` and `TAX_YEAR` to `run.env`. Stop if `SNAPSHOT` has no `policyengine
 
 The audit finds its own official sources. A PDF URL from the user names the main booklet. It does not limit what agents may look up.
 
-**Skip Steps 1-2 if the user provided a PDF URL**, and download it in Step 3.
+**If the user provided a PDF URL**, download it in Step 3, and skip the leads in Step 1 and the first two source agents in Step 2. The form list and its agent still run, because the URL names the booklet and not the forms beside it.
 
-### Step 1: Collect leads already in the repo
+### Step 1: Collect leads and the form list from the repo
 
 ```bash
 # PR target: links in the PR description
@@ -184,6 +184,72 @@ grep -rhE -A1 "title:.*($TAX_YEAR|$((TAX_YEAR - 1)))" "$SNAPSHOT/policyengine_us
 
 The parameters usually cite last year's booklet, and its URL pattern often gives this year's. A URL whose path contains `current` serves whichever year is current, so its year must be confirmed on page 1. A link on a non-official host only names a document. Pass the links to the source agents as leads.
 
+**The form list.** A credit, deduction or subtraction often has a form or schedule of its own, and that form's instructions hold amounts the main booklet leaves out. This command calls such a document a **program form**. The leads above keep only the most-cited links, so a form that one credit cites can drop out of them. List every document the state's files cite:
+
+```bash
+python3 -I - "$SNAPSHOT/policyengine_us" "$ST" > "$RUN_DIR/cited.tsv" <<'EOF'
+import re
+import sys
+from pathlib import Path
+
+root, st = Path(sys.argv[1]), sys.argv[2]
+URL = re.compile(r"https?://[^\s\"'<>)]+")
+TITLE = re.compile(r"title:\s*(.+)")
+YEAR = re.compile(r"(?<![0-9])(?:19|20)[0-9]{2}(?![0-9])")
+documents = {}
+for kind in ("parameters", "variables"):
+    gov = root / kind / "gov"
+    for folder in (gov / "states" / st / "tax" / "income", gov / "local" / st):
+        for path in sorted(folder.rglob("*")):
+            place = path.relative_to(gov).parent.parts
+            if path.suffix not in (".yaml", ".py") or "income" not in place:
+                continue
+            # The program is the folder under tax/income, two levels deep at most
+            program = list(place[place.index("income") + 1 :][:2])
+            if place[0] == "local":
+                program.insert(0, place[2])
+            program = "/".join(program) or "top level"
+            lines = path.read_text().splitlines()
+            for number, line in enumerate(lines):
+                # A reference's title is on the line before its link, or on the line after
+                before = lines[number - 1] if number else ""
+                after = lines[number + 1] if number + 1 < len(lines) else ""
+                near = (after, before) if line.lstrip().startswith("- ") else (before, after)
+                titles = [found.group(1).strip() for found in map(TITLE.search, near) if found]
+                title = titles[0] if titles else ""
+                for link in URL.findall(line):
+                    link = link.split("#")[0].rstrip(".,;")
+                    years = YEAR.findall(link + " " + title)
+                    year = max(years) if years else "-"
+                    # Editions of one document differ only in the year, so they share a key
+                    key = YEAR.sub("YYYY", link.lower())
+                    new = {"files": set(), "programs": set(), "year": "", "link": link, "title": title}
+                    document = documents.setdefault(key, new)
+                    document["files"].add(path)
+                    document["programs"].add(program)
+                    if year > document["year"]:
+                        document.update(year=year, link=link, title=title or document["title"])
+print("files", "latest", "programs", "link", "title", sep="\t")
+for key in sorted(documents):
+    document = documents[key]
+    programs = sorted(document["programs"])
+    more = f" and {len(programs) - 4} more" if len(programs) > 4 else ""
+    shown = ", ".join(programs[:4]) + more
+    print(len(document["files"]), document["year"], shown, document["link"], document["title"], sep="\t")
+EOF
+cat "$RUN_DIR/cited.tsv"
+```
+
+Each line is one document: the number of files that cite it, the latest edition they cite, the programs that cite it (the folders under `tax/income`), its link and a title. Editions that differ only in the year share a line. A form that the files cite under several addresses still has several lines.
+
+From these lines write the form list to `$RUN_DIR/forms.txt`, one line per program form: its name or number, the programs it serves and the latest link cited. Merge the lines of one form, and keep a form's instructions, tables and worksheets together under the form. Leave out:
+
+- the main resident booklet and any guide to the whole return, which the first source agent finds;
+- statutes, session laws and rules, which the law agent finds;
+- the documents the source rules exclude, such as withholding tables and nonresident booklets.
+
+When the audit covers only a PR's changes, keep the forms cited under the folders the PR changes. An empty list is a valid result: the forms agent then starts from the agency's forms page.
+
 ### Source rules
 
 Paste this block into every agent prompt, filled in:
@@ -191,7 +257,9 @@ Paste this block into every agent prompt, filled in:
 ```
 SOURCE RULES
 A {year} value may rest on these, best first. Name the type you used.
-1. The final {year} resident instructions, rate schedules and credit schedules.
+1. The final {year} resident instructions and rate schedules, and the final {year}
+   instructions of a form or schedule that a credit, deduction or subtraction has of its
+   own.
 2. The agency's {year} inflation-adjustment or rate notice, or the {year} estimated tax
    instructions.
 3. Enacted law: a session law with its chapter or act number and effective date, or the
@@ -217,7 +285,7 @@ an HTML page by section and quote the sentence that states the value.
 
 ### Step 2: Spawn the source agents
 
-Spawn two `general-purpose` agents in one message to find and download the official sources. The first takes the agency's documents (items 1, 2, 3 and 5 of the list below, tag "src"). The second takes enacted law (item 4, plus the codified sections this state's parameters cite, tag "law"). Give each only its own items. Do Phase 3's repo steps (the file list and the model values) while they run.
+Spawn up to three `general-purpose` agents in one message to find and download the official sources. The first takes the agency's documents for the whole return (items 1, 2, 3 and 5 of the list below, tag "src"). The second takes enacted law (item 4, plus the codified sections this state's parameters cite, tag "law"). The third takes the program forms (item 6, tag "frm"). Leave the third out only when no file in scope belongs to a credit, deduction, subtraction, addition or exemption, as in a PR that changes the rates alone. Give each only its own items. Do Phase 3's repo steps (the file list and the model values) while they run.
 
 ```
 You are finding the official sources for an audit of {State}'s {year} income tax
@@ -232,14 +300,24 @@ FIND, in this order
 1. The resident income tax instruction booklet for tax year {year}: the instructions,
    not only the blank form. Start from the revenue agency's forms page. Save it as
    {RUN_DIR}/sources/source.pdf.
-2. Documents the booklet relies on: rate schedules, credit schedules with their
-   instructions, a comprehensive tax guide (e.g., Oregon's OR-17).
+2. Documents the whole return relies on: rate schedules and a comprehensive tax guide
+   (e.g., Oregon's OR-17).
 3. The agency's own account of {year} changes: a "what's new" page, an
    inflation-adjustment notice, a rate announcement, the {year} estimated tax
    instructions.
 4. Session laws enacted since the {year-1} booklet that change {year} income tax.
 5. If no final {year} booklet is published: the latest draft, saved as source.pdf, and
    the final {year-1} booklet, saved as {RUN_DIR}/sources/prior-year.pdf.
+6. The program forms: the forms, schedules, worksheets and publications that a credit,
+   deduction, subtraction, addition or exemption has of its own. {RUN_DIR}/forms.txt
+   lists the ones the model's files cite, each with the latest edition cited. Find the
+   {year} edition of every entry, with its instructions. The instructions and their
+   tables carry the amounts, so a blank form alone is not enough. Do the list first.
+   Then compare the individual income tax section of the agency's {year} forms page
+   with the model's programs, which are the folders under
+   {SNAPSHOT}/policyengine_us/parameters/gov/states/{st}/tax/income, and get the {year}
+   form of any program that has one and is missing from the list.
+   {Only for a PR's changes: "Only these folders are in scope: ..."}
 
 {SOURCE RULES block, with this agent's tag}
 
@@ -252,9 +330,15 @@ TIME: run `date` when you start. You have 10 minutes. Report by then even if the
 incomplete, and name what you did not get to.
 
 REPORT, as text in your final message
-- SOURCE_STATUS: FINAL, DRAFT or NONE for the {year} booklet.
+- {Only with item 1:} SOURCE_STATUS: FINAL, DRAFT or NONE for the {year} booklet.
 - For each source: title, type (from the SOURCE RULES list), URL, host, local path, page
   count, tax year, final or draft with revision date, and what it covers.
+- {Only with item 6:} FORMS: one line per entry of the form list and per form you
+  added: name | program | FINAL, DRAFT, NOT PUBLISHED or NOT OBTAINED | the {year} URL,
+  or the URL you tried | local path | revision date. NOT PUBLISHED means the agency has
+  posted no {year} edition: give the date you looked and the latest edition that
+  exists. If the agency no longer issues a form, say so and name the document that now
+  carries its content.
 - The agency's forms page URL.
 - Documents you looked for and could not find or obtain, with what you tried.
 - Anything the audit must settle first: sources that disagree, a document that
@@ -290,6 +374,8 @@ Final instructions appear late in the tax year or early in the next, so a missin
 - **NONE**: there is no `source.pdf`. Give each audit agent the tax year's documents for its topic in place of the booklet and page range.
 
 With DRAFT or NONE, agents also get the prior-year booklet. It shows where each value is published. It is never evidence for the tax year: a model value that only a prior-year document supports is reported as NOT CONFIRMED FOR {year}, neither a match nor a mismatch.
+
+**Each program form gets a status of its own.** Copy the status from the forms agent's FORMS lines into `$RUN_DIR/forms.txt`, add the forms the agent found beyond the list, and check that every line has one of FINAL, DRAFT, NOT PUBLISHED or NOT OBTAINED. A form the agent did not reach goes to the audit agent for its program as a document to find first. A form with no final {year} edition does not stop the audit. A value that only its earlier edition supports is NOT CONFIRMED FOR {year}, unless another {year} source settles it, such as the law or an agency notice. The report names each such form, so the state can be re-run when the form comes out.
 
 ### Step 5: Extract searchable text
 
@@ -382,6 +468,8 @@ Use the extracts and the contents pages to find the major sections. Map each top
 | Subtractions | pp. 8-14 | Federal tax caps, pension exclusions |
 | Exemptions | pp. 6-8 | Personal/dependent amounts |
 
+Add each program form in `forms.txt` to the topic whose files cite it. The agent for that topic checks the program against the form's {year} instructions, not only against the booklet's summary of the form.
+
 ### Split into agent topics
 
 Split the work by **tax topic**, never by page count, and assign every line of `files.txt` to exactly one agent. Typical split:
@@ -410,7 +498,7 @@ Spawn all audit agents in one message so they run in parallel, in the background
 
 Fill in every path and placeholder. Agents cannot see this command or the run's variables.
 
-With three or more agents, write everything except the topic and file lines to `$RUN_DIR/audit-brief.md` once, and give each agent that path with its own topic, files, pages and tag. All agents then work from identical instructions, and the long text is written once.
+With three or more agents, write everything except the topic, file and program form lines to `$RUN_DIR/audit-brief.md` once, and give each agent that path with its own topic, files, pages, program forms and tag. All agents then work from identical instructions, and the long text is written once.
 
 ```
 You are auditing {State}'s {year} income tax values in the PolicyEngine US model against
@@ -432,6 +520,12 @@ SOURCES
 - {Only with DRAFT or NONE:} {year-1} booklet: {RUN_DIR}/sources/prior-year.pdf. It
   shows where values are published. It is never evidence for {year}.
 - Other {year} sources found so far: {title, type, URL and local path of each, or "none"}
+- Program forms for your topic, which are the forms and schedules that single credits
+  or deductions have of their own: {name, status, URL and local path of each, or
+  "none"}. A form's {year} instructions are the source for the amounts the form
+  carries. For a form marked NOT PUBLISHED or NOT OBTAINED, look for another {year}
+  source for its values (the law, an agency notice). Its earlier edition only shows
+  where they are published.
 - Model values: {VALUES}. One row per parameter: the value the model uses for {year},
   its value for {year-1}, and whether it is uprated. It covers the whole model, so
   search it with grep by parameter path and never read it whole. Your rows start with
@@ -476,9 +570,10 @@ STEPS
      check the state's conformity date before calling a difference a mismatch
 
 4. Find the official source yourself for anything these documents do not settle: a value
-   the booklet omits, shows only as a worksheet result or defers to another publication,
-   and a change that needs the session law or statute. Follow a "see page XX" by reading
-   that page, even outside your range. Follow the SOURCE RULES. Stay within your topic.
+   the booklet omits, shows only as a worksheet result or defers to another form or
+   publication, and a change that needs the session law or statute. Follow a "see page
+   XX" by reading that page, even outside your range. Follow the SOURCE RULES. Stay
+   within your topic.
 
 5. {Only for the agent assigned changes for {year}:} List every {year} change in the
    booklet's "What's new", the agency's {year} notices and the enacted session laws
@@ -524,7 +619,8 @@ d. MISSING FROM REPO: provisions in your pages that the model does not have, tag
 e. UNRESOLVED details: what you tried. For a document you could not obtain, write
    EXTERNAL SOURCE NEEDED with its name and the value in question.
 f. SOURCES USED: every document beyond those listed above, with its title, type, URL,
-   host, local path and what it settled
+   host, local path and what it settled. Mark each one that is a program form missing
+   from your list, and say whether it is final or a draft.
 
 Never report a value you have not read in the source. If you are unsure, mark it
 UNRESOLVED and move on.
@@ -537,7 +633,7 @@ UNRESOLVED and move on.
 Wait for every audit agent to finish. Never predict a pending agent's result.
 
 1. **Reconcile coverage.** Compare the value lists with `files.txt`: each agent's `COVERED` line and the file names in its value list against its file list. A file with no value list line, and every file of an agent that failed or returned a cut-off report, goes to a new agent once, if the run is under 25 minutes old. What is still uncovered goes under "Not checked".
-2. **Check new sources.** Add each document listed under SOURCES USED to the run's source list. Before a finding rests on one, confirm that it meets the source rules for the right state and tax year.
+2. **Check new sources.** Add each document listed under SOURCES USED to the run's source list. Before a finding rests on one, confirm that it meets the source rules for the right state and tax year. A program form among them joins `forms.txt` with its status.
 3. **Close open questions.** For each UNRESOLVED or EXTERNAL SOURCE NEEDED item, read the page yourself when one page settles it. Otherwise spawn a focused **verification agent**:
 
 ```
@@ -655,7 +751,7 @@ Always use `--body-file`. An inline `--body "..."` lets the shell expand every `
 ```markdown
 ## State tax parameter audit
 
-**Result**: {st} {year} | sources: {FINAL / DRAFT / NONE} | {n} wrong values | {n} need a {year} entry | {n} missed changes, {n} of them new provisions | {n} not confirmed for {year} | {n} not checked | {n} pre-existing leads | {m} minutes
+**Result**: {st} {year} | sources: {FINAL / DRAFT / NONE} | program forms: {n} of {m} final | {n} wrong values | {n} need a {year} entry | {n} missed changes, {n} of them new provisions | {n} not confirmed for {year} | {n} not checked | {n} pre-existing leads | {m} minutes
 
 Value issues, changes for {year} and formula issues new for {year} are verified and belong in the {year} update. Pre-existing gaps are unverified leads, each group for a separate PR.
 
@@ -664,6 +760,16 @@ Value issues, changes for {year} and formula issues new for {year} are verified 
 - **Other official sources**: [Title](URL), {type}, for each, with what it settled
 - **Audited commit**: {short AUDIT_SHA} ({PR head / default branch})
 - **Scope**: {PR changes only / all implemented parameters}
+
+### Program forms
+
+The forms and schedules that single credits and deductions have of their own. {Or "none": no program in scope has one.}
+
+| Form or schedule | Program | {year} edition | Link |
+|---|---|---|---|
+| name or number | credit, deduction or other program | final, revised {date} / DRAFT / not published as of {date} / not obtained | [Title](URL), or the latest edition that exists |
+
+{For each form without a final {year} edition: the values that wait for it. Re-run the state when it comes out.}
 
 ### Parameter value issues
 
@@ -683,7 +789,7 @@ Value issues, changes for {year} and formula issues new for {year} are verified 
 |---|---|---|---|
 
 ### Not confirmed for {year}
-{Values whose only support is a {year-1} document}
+{Values whose only support is a {year-1} document, each with the document whose {year} edition would settle it}
 
 ### No longer in the {year} form
 {Provisions the model still applies that the final {year} form dropped}
@@ -751,11 +857,11 @@ One run audits one state. For a sweep of a tax year:
 1. Run the first state with `--keep`. It leaves its snapshot and model values file in place and prints its `RUN_DIR`.
 2. Run every other state with `--reuse RUN_DIR`. All states are then audited at one commit, and the model loads once instead of once per state.
 3. Give every run the same `--out DIR`, so the reports end up together. The **Result** line at the top of each report is made for collating.
-4. Run a few states at a time. Each run spawns two source agents and three to eight audit agents, and is budgeted at 40 minutes (see "Time budget").
+4. Run a few states at a time. Each run spawns up to three source agents and three to eight audit agents, and is budgeted at 40 minutes (see "Time budget").
 5. When the sweep is done, remove the shared snapshot: `git worktree remove RUN_DIR/snapshot`.
 6. When one session runs several states, make the offer of pre-existing gaps once, after the last state, with every state's groups in one list.
 
-Re-run a state when its final booklet replaces a draft. A new run never reads an earlier run's downloads.
+Re-run a state when its final booklet replaces a draft, or when a program form that the report lists as a draft or as not published comes out. A new run never reads an earlier run's downloads.
 
 ---
 
@@ -766,12 +872,13 @@ Re-run a state when its final booklet replaces a draft. A new run never reads an
 3. **Audit the captured commit**: every repo read uses `SNAPSHOT`, never the working checkout.
 4. **Model values come from the model**, loaded from the snapshot: use the values file, not hand arithmetic.
 5. **Agents find official sources themselves**, under the source rules. A prior-year document, a withholding table and an unenacted bill never settle a value.
-6. **Verify all mismatches**: none is reported on one agent's word.
-7. **One tax year**: the core findings are values wrong for the tax year and changes announced for it, new provisions included. An older gap is a lead for a separate PR: label it pre-existing, do not verify it and do not search for more. Close the run by offering each group of leads to the user as separate work.
-8. **Account for every file**: each line of `files.txt` ends up in a value list or under "Not checked".
-9. **Always cite**: every finding cites the PDF page (`#page=XX`) or, for an HTML source, the section.
-10. **Tolerance**: rates and DATED amounts must match exactly. Flag a CARRIED or derived dollar amount that is off by more than $0.30.
-11. **Context preservation**: keep booklets out of the main context. Delegate the reading to agents, and read only the contents pages and the single pages that Phases 2 and 5-7 call for.
-12. **Never guess**: an unread or unobtainable value goes under "Not checked", not under matches.
+6. **Every program form is looked for**: the form list starts from every document the state's own files cite, the forms agent adds the forms the agency lists for the model's other programs, each form ends with a status, and the report names every form that has no final edition for the tax year.
+7. **Verify all mismatches**: none is reported on one agent's word.
+8. **One tax year**: the core findings are values wrong for the tax year and changes announced for it, new provisions included. An older gap is a lead for a separate PR: label it pre-existing, do not verify it and do not search for more. Close the run by offering each group of leads to the user as separate work.
+9. **Account for every file**: each line of `files.txt` ends up in a value list or under "Not checked".
+10. **Always cite**: every finding cites the PDF page (`#page=XX`) or, for an HTML source, the section.
+11. **Tolerance**: rates and DATED amounts must match exactly. Flag a CARRIED or derived dollar amount that is off by more than $0.30.
+12. **Context preservation**: keep booklets out of the main context. Delegate the reading to agents, and read only the contents pages and the single pages that Phases 2 and 5-7 call for.
+13. **Never guess**: an unread or unobtainable value goes under "Not checked", not under matches.
 
 Start by parsing the arguments, then work through the phases in order.
