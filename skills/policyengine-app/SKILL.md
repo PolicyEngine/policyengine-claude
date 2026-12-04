@@ -112,11 +112,12 @@ each sits under `/api/policyengine`, for example `/api/policyengine/us/household
   (`app/src/api/budgetWindow.ts`) — budget impact for each year of a window, which the app
   polls the same way
 
-An **api-v2 alpha adapter** lives in `app/src/api/v2/` (`API_V2_BASE_URL =
-process.env.NEXT_PUBLIC_API_V2_URL || 'https://v2.api.policyengine.org'`, endpoints per
-policyengine-api-v2-alpha PR #77). It is async job + poll, and CRUD for households/policies/
-simulations. Variation/axes calls are **not** in v2 and remain on v1. See the
-policyengine-api skill for both APIs.
+API v2 is `policyengine-api`'s `/v2/` routes. The app's API v2 clients are in `app/src/api/` too:
+the `v2*.ts` files (such as `v2UserClient.ts`, `v2Me.ts` and `v2AdminUsers.ts`) and the stores
+`flagship*Store.ts` and `reformStore.ts`, which call `/v2/` routes for the signed-in user, saved
+policies, households and reports, shared reports and administration. API v2 calculates
+households asynchronously (submit, then poll), axes included. See the policyengine-api skill for
+both APIs.
 
 ## Verification discipline
 
@@ -143,7 +144,7 @@ policyengine-api skill for both APIs.
 | `app/src/libs/publicApiRoute/allowList.ts` | Operations app.policyengine.org's own route forwards to the Public API |
 | `website/src/app/api/` | The dashboard API dashboards call (policyengine-api-access) |
 | `packages/public-api-forwarding/` | Server-side forwarding both routes use: token cache, headers, errors |
-| `app/src/api/` and `app/src/api/v2/` | v1 fetchers and v2 alpha adapter |
+| `app/src/api/` | API v1 fetchers and the API v2 clients (`v2*.ts`, `flagship*Store.ts`, `reformStore.ts`) |
 | `app/src/designTokens/` | Local JS token shim (re-exported by website) |
 | `vercel.json` (root) | Legacy config — do not add new zone rewrites here |
 

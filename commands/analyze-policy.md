@@ -194,7 +194,7 @@ enactment_reconciliation:
   legal_status: enacted   # + act number, signed date, source URL
   effective: {rates: 2027-01-01}
   per_provision:
-    - {provision: top_bracket, deployed: absent, master: absent, evidence: "live /calculate probe rejected rates.single[12]"}
+    - {provision: top_bracket, deployed: absent, master: absent, evidence: "live /v2/household-calculations probe refused rates.single[12] (missing_parameters)"}
   scoring_frame: counterfactual-negated | reform-vs-current-law
   publication_requirements: {baseline_json: required | none, supersedes: <entry-id> | none}
 ```

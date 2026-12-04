@@ -1,13 +1,13 @@
 ---
 name: policyengine-api
 description: |
-  Load when developing the PolicyEngine REST APIs or writing server code against them — the v1
-  Flask API at api.policyengine.org (the Public API, production today, callable only with a
-  server credential) or the v2 alpha microservices in policyengine-api-v2. Covers the v1
-  endpoint surface (household calc, economy-over-baseline polling), the v2 architecture (three
-  services, uv/Docker/Cloud Run, OpenAPI client-gen), and when to use REST vs the Python package.
-  Triggers: PolicyEngine API, api.policyengine.org, REST endpoint, household calculate, economy
-  over baseline, v2 API, api-full, api-simulation, api-tagger, OpenAPI client, v2.api.policyengine.org.
+  Load when developing the PolicyEngine REST APIs or writing server code against them — API v1,
+  the Flask API at api.policyengine.org (the Public API, callable only with a server
+  credential), and API v2, its `/v2/` routes with the simulation service. Covers the API v1
+  endpoint surface (economy-over-baseline polling), API v2's household calculations (submit,
+  then poll), and when to use REST vs the Python package.
+  Triggers: PolicyEngine API, api.policyengine.org, REST endpoint, household calculate,
+  household-calculations, economy over baseline, API v2, v2 API, OpenAPI client.
   NOT for: Python analysis (use the policyengine skill), or reaching the API from a dashboard
   page or your own server (policyengine-api-access).
 metadata:
@@ -16,8 +16,10 @@ metadata:
 
 # PolicyEngine APIs
 
-Two APIs coexist: **v1** (`PolicyEngine/policyengine-api`, Flask) is production **today**, and
-**v2** (`PolicyEngine/policyengine-api-v2`, FastAPI microservices) is in **alpha**.
+Two APIs share `https://api.policyengine.org`: **API v1** (`PolicyEngine/policyengine-api`'s
+Flask routes) and **API v2** (the same service's FastAPI `/v2/` routes, which run calculations on
+the simulation service, `PolicyEngine/policyengine-sim-api`). Household calculations have moved
+to API v2: API v1's `/{country}/calculate` and `/calculate-full` are being removed.
 
 **Pick the right client first.** If you are computing policy impacts **from Python**, use the
 `policyengine` package (`pe.us.calculate_household`, `Simulation`, `economic_impact_analysis`)
@@ -40,8 +42,10 @@ requirement is on. Verified route surface (`policyengine_api/routes/` and `api.p
 | Route | Method | Purpose |
 |---|---|---|
 | `/{country}/metadata` | GET | variables, parameters, entities |
-| `/{country}/calculate` | POST | stateless household calc (household JSON in, values out) |
-| `/{country}/calculate-full` | POST | stateless full household calc |
+| `/{country}/calculate` | POST | being removed; use `/v2/household-calculations` (API v2) |
+| `/{country}/calculate-full` | POST | being removed; use `/v2/household-calculations` (API v2) |
+| `/v2/household-calculations` | POST | API v2: submit a household calculation; answers 202 with its ID |
+| `/v2/household-calculations/{calculation_id}` | GET | API v2: read the calculation until it has `succeeded` or `failed` |
 | `/{country}/household` | POST | create a stored household |
 | `/{country}/household/{id}` | GET/PUT | fetch/update a stored household |
 | `/{country}/household/{id}/policy/{policyId}` | GET | household calc under a stored policy |
@@ -82,48 +86,53 @@ so it cannot identify a regional run's file. Preserve the worker's top-level `da
 when supplied (UK local-area breakdowns include it), and its `data_version`; leave an
 unverified dataset name null. The budget-window result reports
 no dataset or model versions, so do not fill those from current metadata.
-The household `POST /{country}/calculate`
-body nests values by year (`{"people": {"you": {"age": {"2026": 40}}}, "households": {...}}`);
-read `/{country}/metadata` for the exact variable and entity names rather than guessing.
+For household calculations, see API v2 below; read `/{country}/metadata` for the exact
+variable and entity names rather than guessing.
 
-## v2 API — alpha (`PolicyEngine/policyengine-api-v2`)
+## API v2 — household calculations
 
-A monorepo of FastAPI microservices, **not yet the production default**. Prerequisites:
-Docker + Compose, Python 3.13+, **uv**, gcloud, Terraform. `make up` runs all services on
-ports 8081–8083; `make test-complete` runs unit + integration; `make deploy` builds images and
-applies Terraform.
+API v2's routes are FastAPI routes under `/v2/` in `PolicyEngine/policyengine-api`
+(`policyengine_api/fastapi_routes/v2/`), served at the same address and with the same server
+credential as API v1; `/v2/openapi.json` describes them. They store their records in API v2's
+own database and run calculations on the simulation service.
 
-Three services:
+**A household calculation is asynchronous: submit it, then poll.** `POST
+/v2/household-calculations` takes the household in the request and stores neither the
+household nor the policy:
 
-| Service | Port | Role |
-|---|---|---|
-| `api-full` | 8081 | main API — household calculations, policies |
-| `api-simulation` | 8082 | economic (society-wide) simulation engine |
-| `api-tagger` | 8083 | Cloud Run revision / release management |
+```json
+{ "country_id": "us",
+  "year": 2026,
+  "household": { "people": { "you": { "age": 40, "employment_income": 50000,
+                                      "income_tax": null } },
+                 "tax_units": { "unit": { "members": ["you"] } },
+                 "households": { "household": { "members": ["you"], "state_name": "CA" } } },
+  "policy": { "gov.irs.credits.ctc.amount.base[0].amount": { "2026-01-01.2100-12-31": 3000 } } }
+```
 
-Stack (verified from `libs/policyengine-fastapi/pyproject.toml`): **FastAPI**
-(`fastapi[standard]`) + **uvicorn**, **SQLModel / SQLAlchemy** for the datastore (sqlite for
-desktop/testing via the shared `policyengine-fastapi` lib), OpenTelemetry instrumentation. It
-is deployed to **Cloud Run** via Terraform. Each service generates an **OpenAPI spec and a
-Python client library**; merges to main publish the client packages to **PyPI**. Structure:
-`projects/` (the services + `policyengine-apis-integ` integration tests), `libs/` (shared
-`policyengine-fastapi`), `deployment/` (docker-compose + terraform).
+- `year` is required (1900–2200). Each variable has one plain value, which is `year`'s, or
+  values by month of `year` keyed `YYYY-MM` (`{"2026-01": 4000}`); any other period is refused
+  with 422. `null` asks for a value to be calculated: only the variables named come back unless
+  `add_missing_variables` is `true`.
+- `policy` gives each parameter's values by period; without it the household is calculated
+  under current law. A parameter the running model doesn't have is refused with 422
+  `missing_parameters`, listing them.
+- `axes` vary inputs across points (`[[{"name": "employment_income", "min": 0, "max": 200000,
+  "count": 41}]]`), only in the `axes` field, with `period`, when given, only `year`; several
+  groups form a grid of at most 10,000 points. US calculations also take `spm`.
+- The answer is 202 with `result.item.calculation_id`. Read `GET
+  /v2/household-calculations/{calculation_id}` every few seconds until `result.item.status` is
+  `succeeded` (the household, with each calculated value filled in by period, is in
+  `result.item.result.household`) or `failed` (the reason is in `result.item.error`). Finished
+  calculations are not kept for long: a redeploy of the simulation service that changes model
+  versions deletes those finished more than ten minutes earlier.
 
-Note: this repo uses SQLModel/SQLAlchemy, **not Supabase** — an older skill claimed Supabase,
-but there is no Supabase reference anywhere in the repo.
-
-## Integration status
-
-app-v2 already carries a **v2 alpha adapter** in `app/src/api/v2/`
-(`API_V2_BASE_URL = process.env.NEXT_PUBLIC_API_V2_URL || 'https://v2.api.policyengine.org'`),
-with endpoints per **policyengine-api-v2-alpha PR #77**. v2 calculations are **async job +
-poll**, and it adds CRUD for households/policies/simulations. **Variation/axes household
-calculations are not in v2** and remain on v1. Until v2 is promoted, keep new server-side REST
-consumers on v1 unless you specifically need a v2 capability.
+Browser code never calls API v2 either: dashboard pages use www.policyengine.org's dashboard
+API, whose household calculation submits to and polls API v2 for them (policyengine-api-access).
 
 ## Related skills
 
 - policyengine — Python analysis (the preferred path for computing impacts from Python)
-- policyengine-api-access — reaching v1 from dashboard pages (the dashboard API) and from servers (a server credential)
-- policyengine-app — how the app-v2 frontend calls v1 and the v2 adapter
+- policyengine-api-access — reaching API v1 and API v2 from dashboard pages (the dashboard API) and from servers (a server credential)
+- policyengine-app — how the policyengine.org frontend calls the APIs
 - policyengine-tools — Modal backends for computations the API doesn't expose

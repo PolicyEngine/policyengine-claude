@@ -25,7 +25,7 @@ Produces a structured YAML implementation plan from a natural-language dashboard
 - **policyengine-design** - Design tokens, visual identity, color palette
 - **policyengine-us** - US tax/benefit variables and programs
 - **policyengine-uk** - UK tax/benefit variables and programs
-- **policyengine-api** - REST API endpoint catalog (v1 production, v2 alpha status)
+- **policyengine-api** - REST API endpoint catalog (API v1, and API v2's household calculations)
 - **policyengine-api-access** - What the dashboard API offers pages, and when a backend needs its own server credential
 - **policyengine-cloud-costs** - Worker sizing, maximums and the cost plan (custom-modal only)
 

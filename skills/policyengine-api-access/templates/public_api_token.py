@@ -23,6 +23,7 @@ first time it needs one (the secret's variables exist only inside the container)
 Modal copies only the app's own module into containers, so the image adds this one:
 
     import functools
+    import time
 
     import modal
     from public_api_token import PublicApiSettings, PublicApiTokenProvider, call_public_api
@@ -34,9 +35,28 @@ Modal copies only the app's own module into containers, so the image adds this o
     def public_api_tokens() -> PublicApiTokenProvider:
         return PublicApiTokenProvider(PublicApiSettings.from_environment(), shared_store=TOKEN_STORE)
 
-    @app.function(image=image, secrets=[modal.Secret.from_name("TOOL_NAME-policyengine-api")])
+    # Modal stops a function after 300 s by default; this one may wait 10 minutes.
+    @app.function(image=image, secrets=[modal.Secret.from_name("TOOL_NAME-policyengine-api")], timeout=900)
     def household(situation: dict) -> dict:
-        return call_public_api(public_api_tokens(), "POST", "/us/calculate", {"household": situation})
+        # API v2 calculates a household asynchronously: submit it, then read the
+        # calculation until it finishes. `situation` holds plain values for 2026.
+        tokens = public_api_tokens()
+        submitted = call_public_api(
+            tokens, "POST", "/v2/household-calculations",
+            {"country_id": "us", "year": 2026, "household": situation},
+        )
+        calculation_id = submitted["result"]["item"]["calculation_id"]
+        deadline = time.monotonic() + 600
+        while time.monotonic() < deadline:
+            calculation = call_public_api(
+                tokens, "GET", f"/v2/household-calculations/{calculation_id}"
+            )["result"]["item"]
+            if calculation["status"] == "succeeded":
+                return calculation["result"]["household"]
+            if calculation["status"] == "failed":
+                raise RuntimeError(calculation["error"]["message"])
+            time.sleep(2)
+        raise TimeoutError(f"household calculation {calculation_id} did not finish")
 
 Any object with ``get(key)`` and item assignment works as the shared store; a
 plain ``dict`` keeps the token for one process only. Only the token and when to

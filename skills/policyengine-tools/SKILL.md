@@ -168,7 +168,9 @@ so precomputed presets next to a free-input household calculator make it B.
   sending email, doesn't move its PolicyEngine calculations off the dashboard API.
 
 **When the Public API's model is older than the release the dashboard needs** (the dashboard
-API's metadata gives the Public API's model release as `result.version`), check whether the
+API's metadata gives the Public API's model release as `result.version`; the dashboard API's
+household calculations run on API v2's simulation service, whose model release is set
+separately and may differ, and is not in the metadata), check whether the
 `policyengine` package's model bundle is updated weekly yet. The bundle is the
 `policyengine-us` and `policyengine-uk` versions each `policyengine` release pins in its
 `models` extra; the Public API runs the bundle its `policyengine` pin names. List the
@@ -204,9 +206,9 @@ The patterns:
   and country metadata. The page calls www.policyengine.org's dashboard API
   (`POST /api/household/calculate`, `POST /api/policies`, `GET /api/economy/compare`,
   `GET /api/metadata/{country}`), whose server adds PolicyEngine's credential and forwards to
-  the Public API. Always up to date; network latency. Never call the Public API
+  the Public API (API v1), or, for household calculations, submits to and polls API v2. Always up to date; network latency. Never call the Public API
   (api.policyengine.org) from the page. See policyengine-api-access for the operations,
-  polling, allowed origins and errors, and policyengine-api for the household shapes.
+  polling, allowed origins and errors, and the household shapes.
 - **C — Custom Modal backend**: number 4 above only, not structural reforms, which go into the
   country package instead; the dashboard API's economy comparison already covers a parameter
   reform's economy-wide effect. It runs `policyengine` in its own process and doesn't call the
