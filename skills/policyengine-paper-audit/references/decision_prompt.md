@@ -4,7 +4,7 @@ You decide whether a PolicyEngine audit applies to one academic paper or policy 
 
 ## What a PolicyEngine audit can do
 
-PolicyEngine US is an open-source rules engine. It computes U.S. federal, state and local taxes and benefits for a household from the statutes and regulations. It also runs these rules over a calibrated survey microdata file (Enhanced CPS, about 2024) to give population totals: cost, winners and losers, distribution by income decile, and poverty (SPM and official measure).
+PolicyEngine US is an open-source rules engine. It computes U.S. federal, state and local taxes and benefits for a household from the statutes and regulations. It also runs these rules over a calibrated survey microdata file (`populace_us_2024`, built from the CPS with SCF, ACS and IRS inputs) to give population totals: cost, winners and losers, distribution by income decile, and poverty (SPM and official measure).
 
 A PolicyEngine audit can check a claim only when the claim depends on **computing a tax or benefit amount, an eligibility status or a marginal tax rate under explicit rules**. It cannot re-estimate a causal effect from data, such as an effect on health, employment, prices or GDP.
 
@@ -65,6 +65,8 @@ Work in this order.
    - If the paper uses a participation (extensive-margin) response, mark the claim `blocked_program` with `BEHAVIORAL_SENSITIVITY`, and list the static input (for example the change in the return to work) as its own claim when the paper reports it.
 9. **Consistency.** A `not_auditable` claim always has an empty `audit_types` list. Every claim with an audit type has coverage `feasible_now`, `blocked_years` or `blocked_program`. The decision must follow from the claims: `INCLUDE` needs at least one `feasible_now` claim; `CONDITIONAL` needs no `feasible_now` claim and at least one blocked claim; `EXCLUDE` needs every claim to be `not_auditable` (so a claim that rule 6 or 7 sets aside is `not_auditable`).
 10. **Citing context.** When the citing context shows that recent policy documents still use a rules-based quantity from old law, a `CURRENT_LAW_UPDATE` is feasible now. Without that evidence, do not assume it.
+11. **Simulation tool.** Record the tool that the paper uses to compute its taxes or benefits in `simulation_tool`: `TAXSIM` (NBER TAXSIM, any version), `PolicyEngine`, `own_microsim` (the authors' own tax or benefit calculator), `other_model` (another named model, for example TPC, ITEP, CBO or a CGE model), `none` (no rules computation) or `unclear`. This field does not change the decision. It tells the auditor how to replicate the paper with its own tool before PolicyEngine checks it. A paper that uses TAXSIM for years before PolicyEngine coverage is still `CONDITIONAL`, but the auditor can replicate it with TAXSIM-35.
+12. **Replication access.** Record in `replication_access` whether an outside auditor can rerun the paper with its own tool and data: `public` (the tool and the data are public, for example TAXSIM-35 on CPS ASEC or a posted replication package), `tool_only` (the tool is public but the data are restricted, for example TAXSIM on IRS or confidential Census microdata), `none` (the tool is not public, for example an agency's own model on restricted survey data such as ARMS) or `unclear`. With `none`, the audit is validation only: stage R is not possible. This field does not change the decision.
 
 ## Output
 
@@ -73,6 +75,8 @@ Return only one JSON object, with no text before or after it:
 ```json
 {
   "decision": "INCLUDE | CONDITIONAL | EXCLUDE",
+  "simulation_tool": "TAXSIM | PolicyEngine | own_microsim | other_model | none | unclear",
+  "replication_access": "public | tool_only | none | unclear",
   "confidence": "high | medium | low",
   "one_line_reason": "string, at most 30 words",
   "claims": [

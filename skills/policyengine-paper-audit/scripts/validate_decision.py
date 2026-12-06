@@ -20,6 +20,8 @@ VALID_TYPES = {
     "BEHAVIORAL_SENSITIVITY",
     "COMPUTED_INPUT_CHECK",
 }
+VALID_TOOLS = {"TAXSIM", "PolicyEngine", "own_microsim", "other_model", "none", "unclear"}
+VALID_ACCESS = {"public", "tool_only", "none", "unclear"}
 VALID_COVERAGE = {"feasible_now", "blocked_years", "blocked_program", "not_auditable"}
 
 
@@ -43,6 +45,11 @@ def validate(out: dict) -> list[str]:
     problems = []
     if out.get("decision") not in VALID_DECISIONS:
         problems.append(f"bad decision {out.get('decision')!r}")
+    if out.get("simulation_tool") not in VALID_TOOLS:
+        problems.append(f"bad simulation_tool {out.get('simulation_tool')!r}")
+    # Optional for decisions written before the field existed.
+    if "replication_access" in out and out["replication_access"] not in VALID_ACCESS:
+        problems.append(f"bad replication_access {out['replication_access']!r}")
     if out.get("confidence") not in {"high", "medium", "low"}:
         problems.append("bad confidence")
     claims = out.get("claims")
