@@ -388,8 +388,9 @@ pdftotext -layout "$RUN_DIR/sources/source.pdf" "$RUN_DIR/sources/source.txt"
 `pdftotext` writes one form feed per page, so page N of the extract is page N of the PDF:
 
 ```bash
-# Which PDF pages mention a phrase
-awk -v RS='\f' 'tolower($0) ~ /standard[[:space:]]+deduction/ {print "page " NR}' "$RUN_DIR/sources/source.txt"
+# Which PDF pages mention a phrase. The space in "$ 0" keeps Claude Code from
+# reading it as the command's first argument.
+awk -v RS='\f' 'tolower($ 0) ~ /standard[[:space:]]+deduction/ {print "page " NR}' "$RUN_DIR/sources/source.txt"
 # The text of PDF page 17
 awk -v RS='\f' -v p=17 'NR==p' "$RUN_DIR/sources/source.txt"
 ```
@@ -684,13 +685,13 @@ For each mismatch:
    ```
    A full page is scaled down when read, so for a dense table crop to the area with `-x -y -W -H` (pixels at that resolution) rather than raising the resolution.
 
-**Tolerance**: a rate or percentage must equal the published figure at its printed precision. A DATED dollar amount must match exactly. For a dollar amount that is CARRIED or that a formula derives, flag a difference above $0.30.
+**Tolerance**: a rate or percentage must equal the published figure at its printed precision. A DATED dollar amount must match exactly. For a dollar amount that is CARRIED or that a formula derives, flag a difference above 30 cents.
 
 **Missed changes get the same check, and one more.** For each change an agent reports as MISSES, read the source page and the model side yourself. Then search every extract for the change's code or name, because a worksheet elsewhere may add the amount back or limit it, and the fix has to cover that too:
 
 ```bash
-# Pages of every extract that mention subtraction code 393
-awk -v RS='\f' 'tolower($0) ~ /code[s]? [0-9, and]*393/ {n = split(FILENAME, a, "/"); print a[n] ": page " FNR}' "$RUN_DIR"/sources/*.txt
+# Pages of every extract that mention subtraction code 393 ("$ 0" as above)
+awk -v RS='\f' 'tolower($ 0) ~ /code[s]? [0-9, and]*393/ {n = split(FILENAME, a, "/"); print a[n] ": page " FNR}' "$RUN_DIR"/sources/*.txt
 ```
 
 In the pilot, Oregon's new subtraction for charitable gifts by nonitemizers was also added back on the Kids Credit worksheet two pages after the page that introduced it.
@@ -877,7 +878,7 @@ Re-run a state when its final booklet replaces a draft, or when a program form t
 8. **One tax year**: the core findings are values wrong for the tax year and changes announced for it, new provisions included. An older gap is a lead for a separate PR: label it pre-existing, do not verify it and do not search for more. Close the run by offering each group of leads to the user as separate work.
 9. **Account for every file**: each line of `files.txt` ends up in a value list or under "Not checked".
 10. **Always cite**: every finding cites the PDF page (`#page=XX`) or, for an HTML source, the section.
-11. **Tolerance**: rates and DATED amounts must match exactly. Flag a CARRIED or derived dollar amount that is off by more than $0.30.
+11. **Tolerance**: rates and DATED amounts must match exactly. Flag a CARRIED or derived dollar amount that is off by more than 30 cents.
 12. **Context preservation**: keep booklets out of the main context. Delegate the reading to agents, and read only the contents pages and the single pages that Phases 2 and 5-7 call for.
 13. **Never guess**: an unread or unobtainable value goes under "Not checked", not under matches.
 
