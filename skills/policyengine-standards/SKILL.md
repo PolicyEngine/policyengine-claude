@@ -6,14 +6,15 @@ description: |
   towncrier changelog fragments, the "wait for CI" PR pattern, and the repo-rename checklist.
   Triggers: "CI failing", "linting", "formatting", "before committing", "PR standards",
   "code style", "ruff", "prettier", "changelog", "towncrier", "create a PR", "wait for CI",
-  "rename a repo", "set up the venv", "which Python version".
+  "rename a repo", "set up the venv", "which Python version", "start an analysis",
+  "new model change", "related work", "duplicate work".
 metadata:
   category: process
 ---
 
 # PolicyEngine development standards
 
-Load this before committing to, reviewing, or setting up any PolicyEngine repository. It
+Load this before starting work in, committing to, reviewing, or setting up any PolicyEngine repository. It
 encodes the org conventions that CI enforces — the things a frontier model would otherwise
 guess wrong. For prose style (blog posts, PR bodies, docs) see the policyengine-writing skill.
 
@@ -41,6 +42,30 @@ uv run pytest                 # run anything through uv so it uses ./.venv
 
 Python docs use **Jupyter Book 2.0 (MyST-NB)** — build with `myst build docs`, never `jb build`
 (that is Jupyter Book 1.x). Use MyST markdown syntax.
+
+## Check for related work first
+
+Before you start an analysis, a model change or a post, search PolicyEngine's open and recent
+issues and PRs for the same policy, program or code:
+
+```bash
+gh search issues --owner PolicyEngine "<policy or program>" --limit 30
+gh search prs --owner PolicyEngine "<policy or program>" --limit 30
+```
+
+Search the program's name, the rule or bill, and the variables and files you plan to change.
+Search the whole organization, not only the current repository: an estimate of the same policy
+can live in a data repository, a country model or the app. Check team Slack threads and meeting
+notes where you can reach them.
+
+When a colleague's work estimates the same policy or changes the same code:
+
+- Tell the person you work for before you start.
+- Agree with the colleague, on their PR or in Slack, who owns which piece.
+- Use the same data build and model version before either estimate goes out.
+
+Avoiding a merge conflict is not enough. Two PolicyEngine numbers for one policy confuse
+readers, even when the code merges cleanly.
 
 ## Before committing — checklist
 
