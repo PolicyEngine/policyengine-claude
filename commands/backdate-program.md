@@ -1030,8 +1030,8 @@ explicit guarded-lease contract; never infer origin."
 
 The `pr-pusher` agent ensures PRs are properly formatted with changelog, linting, and tests before pushing. It handles:
 - Creating changelog fragment in `changelog.d/` (see Changelog section below)
-- Running `make format`
-- Pushing the branch
+- Formatting only approved backdate paths
+- Committing the approved changes and pushing the branch
 
 **Changelog format (towncrier fragments):**
 ```bash

@@ -342,9 +342,10 @@ must be server-rendered — do not gate SEO tags on `isEmbedded`.
 ## Verification
 
 `curl` 200 does not mean the app renders — `bun run build` is the compile check. Check
-`lsof -i :<port>` before claiming the dev server runs. You cannot visually verify; hand off to
-the user after a green build. Sentence case on all UI text. Add PR CI (`bun install`, lint,
-test, `bun run build`) before launch.
+`lsof -i :<port>` before claiming the dev server runs. Before saying the page renders,
+use a browser tool to inspect screenshots at desktop and phone widths and check the
+console. Otherwise say rendering is unverified. Use sentence case on all UI text.
+Add PR CI (`bun install`, lint, test, `bun run build`) before launch.
 
 ## Related skills
 

@@ -430,8 +430,8 @@ After tests pass and audit completes, invoke @complete:country-models:pr-pusher:
 ```
 Ensure the reform PR is ready:
 1. Create changelog fragment: echo "Added {reform description}." > changelog.d/{branch-name}.added.md
-2. Run make format
-3. Stage all new/modified files
+2. Format only approved reform files
+3. Stage only those changes and the fragment
 4. Commit with descriptive message
 5. Push to remote
 

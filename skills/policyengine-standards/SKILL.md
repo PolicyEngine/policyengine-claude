@@ -77,60 +77,48 @@ readers, even when the code merges cleanly.
 
 ## Creating pull requests
 
-### The CI waiting problem
+Use `/create-pr` or follow these steps directly. Set `REPO` to the target owner/repo,
+`BASE` to the selected base branch and `BRANCH` to the branch you pushed there. Push to
+the PolicyEngine repo, not a fork. Keep the pushed commit as `PUSHED_SHA`. Set `TITLE`
+and `BODY`.
 
-**Common failure pattern:**
-```
-User: "Create a PR and mark it ready when CI passes"
-Claude: "I've created the PR as draft. CI will take a while, I'll check back later..."
-[Chat ends - Claude never checks back]
-Result: PR stays in draft, user has to manually check CI and mark ready
-```
-
-### Solution: use the /create-pr command
-
-When creating PRs, use the `/create-pr` command. It creates the PR as draft, actually waits
-for CI (polls every 15 seconds), marks it ready when CI passes, and reports failures with
-details. It works because the command carries explicit polling logic that Claude executes, so
-it waits instead of giving up.
-
-### If /create-pr is not available
-
-Implement the polling pattern directly:
+Run this as a background shell call and follow it to the end in the same session.
+Retry when checks haven't appeared yet or the CLI reports pending checks (exit 8).
 
 ```bash
-# 1. Create PR as draft. Create the branch ON the PolicyEngine repo, not a fork.
-gh pr create --repo PolicyEngine/policyengine-us --draft --title "Title" --body "Body"
-PR_NUMBER=$(gh pr view --json number --jq '.number')
-
-# 2. Wait for CI (ACTUALLY WAIT - don't give up!)
-POLL_INTERVAL=15
-ELAPSED=0
-
-while true; do  # No timeout - wait as long as needed
-  CHECKS=$(gh pr checks $PR_NUMBER --json status,conclusion)
-  TOTAL=$(echo "$CHECKS" | jq '. | length')
-  COMPLETED=$(echo "$CHECKS" | jq '[.[] | select(.status == "COMPLETED")] | length')
-
-  echo "[$ELAPSED s] CI: $COMPLETED/$TOTAL completed"
-
-  if [ "$COMPLETED" -eq "$TOTAL" ] && [ "$TOTAL" -gt 0 ]; then
-    FAILED=$(echo "$CHECKS" | jq '[.[] | select(.conclusion == "FAILURE")] | length')
-    if [ "$FAILED" -eq 0 ]; then
-      echo "All CI passed. Marking ready..."
-      gh pr ready $PR_NUMBER
-      break
-    else
-      echo "CI failed. PR remains draft."
-      gh pr checks $PR_NUMBER
-      break
-    fi
-  fi
-
-  sleep $POLL_INTERVAL
-  ELAPSED=$((ELAPSED + POLL_INTERVAL))
-done
+PR_URL=$(gh pr create --repo "$REPO" --base "$BASE" --head "$BRANCH" \
+  --draft --title "$TITLE" --body "$BODY") || exit 1
+echo "$PR_URL"
+wait_for_ci() {
+  tries=0
+  until checks=$(gh pr checks "$PR_URL" --watch --fail-fast 2>&1); do
+    rc=$?
+    case "$rc:$checks" in
+      8:*) ;;
+      1:"no checks reported"*)
+        tries=$((tries + 1))
+        [ "$tries" -lt 30 ] || { echo "No checks after 5 minutes" >&2; return 1; } ;;
+      *) printf '%s\n' "$checks" >&2; return "$rc" ;;
+    esac
+    sleep 10
+  done
+  printf '%s\n' "$checks"
+}
+wait_for_ci || exit $?
+head_sha=$(gh pr view "$PR_URL" --json headRefOid --jq .headRefOid) || exit 1
+[ "$head_sha" = "$PUSHED_SHA" ] || { echo "PR head moved"; exit 1; }
+gh pr ready "$PR_URL"
 ```
+
+If CI fails, leave the PR in draft and pass `PR_URL`, `PUSHED_SHA` and the failing
+checks to `fix-pr`. Report CLI errors or a changed head and stop. If no checks appear,
+look for a merge conflict first: GitHub doesn't run PR workflows on a conflicting branch.
+Some repos have no PR checks at all.
+
+Marking a PR ready can start checks that skip drafts, such as policyengine-core's
+comparison with policyengine-us. Before merging, let those checks register and run
+`wait_for_ci` again on the same URL. After it passes, use
+`gh pr merge "$PR_URL" --match-head-commit "$PUSHED_SHA"` for an authorized merge.
 
 **Never say "I'll check back later"** — the chat session ends. Default to draft PRs; mark ready
 only when the user asks or CI is already verified green. Merge only after every check passes

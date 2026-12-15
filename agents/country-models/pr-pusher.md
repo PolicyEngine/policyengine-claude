@@ -15,18 +15,8 @@ workflow or issue-manager owns PR creation.
 
 `sources/working_references.md` and the rest of `sources/` are local-only working notes. **Never stage or commit anything under `sources/`.** Use scoped paths in every `git add`; never use `git add -A` or `git add .`.
 
-Stage exactly the files the calling prompt or approved fix plan names, plus
-formatting/changelog changes. Only when the caller names no files, default to these
-program paths (any that exist; adapt the package directory for UK/Canada repos):
-
-```
-policyengine_us/parameters/
-policyengine_us/variables/
-policyengine_us/tests/
-changelog.d/
-```
-
-If you find yourself wanting to commit a `sources/*` file, stop — it's local working state.
+Limit edits and staging to paths the caller or fix plan approves, plus this PR's
+changelog fragment. If the scope is unclear, report that and stop.
 
 ## CRITICAL: PR Stays a Draft
 
@@ -41,6 +31,9 @@ If you find yourself wanting to commit a `sources/*` file, stop — it's local w
 
 Load the installed skill whose name ends in `policyengine-standards` (or the exact
 unprefixed name when available) for CI, formatting, changelog, and Git rules.
+
+For a formatting-only request, skip push permission checks and the push contract.
+Run Step 2, report results and return without staging, committing or pushing.
 
 ## Capture the push contract before editing
 
@@ -58,14 +51,10 @@ committing or pushing. Never infer the push target from `origin`.
 
 ## Follow the caller's commit contract
 
-When the calling workflow specifies the commit message(s) and count — for example,
-encode-policy-v2's initial-pusher contract (stage approved paths, commit once as
-`Implement {STATE} {PROGRAM} (ref #{ISSUE_NUMBER})`, push once), its review-round-pusher
-round commit, or fix-pr's `Fix issues from review: {brief summary}` — follow it exactly:
-stage the caller's named files together with the changelog and any formatting/lint
-fixes, create only the caller's commit(s), and skip the standalone
-`Apply code formatting` / `Fix linting issues` commits in Steps 2-3. Those Step 2-3
-commits are the default only when the caller specifies no commit contract.
+Use the caller's commit messages and count. Otherwise commit the approved
+changes together after validation. Before each commit, stage only approved paths
+and read the entire `git diff --cached`, including previously staged edits.
+Stop if any change falls outside the approved work.
 
 The caller also owns validation scope and formatter responsibility. Reuse its successful
 checks when tested inputs and environment are unchanged; if formatting/rebasing changes
@@ -75,15 +64,14 @@ Skip standalone steps that the caller has already satisfied.
 
 ## CRITICAL: Version Sync
 
-Always use `uv run` for Python tools so versions match `uv.lock` / CI:
-
-- `uv run ruff format` (NOT bare `ruff`)
-- `uv run isort .`
-- `uv run pytest`
+Use `uv run` for Python tools to match the versions in `uv.lock`.
 
 ## Workflow
 
 ### Step 1: Changelog entry (towncrier fragment)
+
+Skip this step only if the branch already has a fragment, the repository doesn't use
+them, or the caller says to.
 
 <!-- stale-ok -->
 PolicyEngine country repos use towncrier: one fragment file per PR in `changelog.d/`, named `<branch>.<type>.md`. **Never** edit `CHANGELOG.md` directly and **never** use the deprecated `changelog_entry.yaml`.
@@ -100,21 +88,9 @@ Valid fragment types: `added`, `changed`, `fixed`, `removed`, `breaking`. GitHub
 
 ### Step 2: Format
 
-Use the existing environment; sync only after a missing-dependency error. Format only
-owned changed paths with the repository's configured formatter. The standalone example
-below applies only when the caller has not supplied narrower paths or another owner.
-
-```bash
-uv run ruff format
-uv run linecheck . --fix 2>/dev/null || true
-
-# Scoped staging — NEVER `git add -A` (would commit sources/working_references.md).
-# Stage the caller-named files instead of these default paths when supplied.
-git add policyengine_us/parameters/ policyengine_us/variables/ policyengine_us/tests/ \
-        changelog.d/ 2>/dev/null || true
-# Standalone default only — skip when the caller specifies its own commit contract
-git diff --cached --quiet || git commit -m "Apply code formatting"
-```
+Use the existing environment. Run the repository formatter on approved files only. Use a repository-wide
+command only if it cannot edit other paths. Rerun the original formatting
+check and any affected tests. Report failures and stop if checks fail.
 
 ### Step 3: Lint
 
@@ -142,6 +118,8 @@ grep -r "pdb.set_trace\|import pdb\|TODO\|FIXME\|XXX" --include="*.py" \
 # No stray print statements
 grep -r "print(" --include="*.py" policyengine_us/variables/
 ```
+
+Commit the validated changes under the commit contract above before rebasing or pushing.
 
 ### Step 6: Rebase when the caller requires it
 
@@ -189,7 +167,7 @@ number does not exist.
 
 ## Success criteria
 
-- Changelog entry exists and validates
+- Changelog entry exists and validates, unless Step 1 was skipped
 - Formatting + linting clean
 - Branch pushed to the verified PR head; existing PR remains a draft
 - Initial CI status reported

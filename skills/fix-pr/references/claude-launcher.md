@@ -13,9 +13,12 @@ operations onto Claude Code mechanics and adds nothing else.
 - **"Delegate role X"** → spawn an agent with the type from the table below and a
   prompt containing: the role's task spec from the canonical workflow, the concrete
   `RUN_ROOT`/`WORKTREE_ID`/`PREFIX` values, the file paths it reads and writes, and —
-  for fix roles — "fix ONLY the issues assigned to you in the fix plan" plus "DO NOT
+  for fix roles other than fix-pusher — "fix ONLY the issues assigned to you in the fix plan" plus "DO NOT
   commit; fix-pusher handles all commits". Include `Load skills:` lines naming the
   role's skills from the canonical Roles table.
+- For formatting in either mode, send fix-pusher a formatting-only request with
+  approved paths and affected checks. Skip push permission checks and return
+  without staging. Send a separate push request only after verification in push mode.
 - **Guarded push** → pass fix-pusher the captured `PR_NUMBER`, `BASE_REPO_URL`,
   `HEAD_REPO_URL`, `HEAD_BRANCH`, and pre-edit `EXPECTED_HEAD_SHA`. It fetches the base
   branch from `BASE_REPO_URL` for the canonical rebase, must compare the live remote head
@@ -36,7 +39,9 @@ operations onto Claude Code mechanics and adds nothing else.
 
 ## Role → agent type
 
-Agent names below are unprefixed; resolve them per the namespacing rule above.
+For API and app PRs, use `general-purpose` for all roles with the repository's
+own commands. Skip country-model skills. For country models, resolve these names
+using the namespacing rule above.
 
 | Canonical role | Agent |
 |---|---|

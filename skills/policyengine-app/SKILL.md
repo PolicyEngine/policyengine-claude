@@ -124,8 +124,8 @@ both APIs.
 - **`curl` is NOT verification.** An SPA (and a streamed Next page) returns a 200 HTML shell
   whether or not React renders. The reliable compile check is **`bun run build`** (catches
   import/type/missing-dep errors).
-- **You cannot visually verify a frontend.** After a green build and a running dev server,
-  tell the user it is ready to check in the browser — never claim it "looks good."
+- Before saying the page renders, use a browser tool to inspect screenshots at desktop
+  and phone widths and check the console. Otherwise say rendering is unverified.
 - Before claiming the dev server is up, check the port: `lsof -i :3000` (Next host) or
   `lsof -i :5173` (Vite app). Do not assume.
 - When `bun install` fails, try at most 2 fixes, then ask. Never `rm -rf node_modules`,

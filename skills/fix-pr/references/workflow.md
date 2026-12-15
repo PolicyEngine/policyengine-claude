@@ -39,8 +39,8 @@ it never edits code directly — fix roles make all code changes.
 | fix-tests | Add or repair tests from the plan | test files | policyengine-model-development (references/tests.md) |
 | fix-code | Fix ALL planned issues in a non-country-model PR (API/frontend/app) — replaces the three roles above | source and test files named in the plan | — |
 | fix-ci | Run the targeted test funnel and fix evidenced failures | `{RUN_ROOT}/{PREFIX}-fix-pr-ci-result.md` | policyengine-model-development (references/tests.md, references/variables.md) — country-model PRs only |
-| fix-verifier | Verify every fix-plan item was applied; catch new issues | `{RUN_ROOT}/{PREFIX}-fix-pr-verification.md` | policyengine-model-development (references/variables.md, references/parameters.md, references/style.md) |
-| fix-pusher | Format once, stage intended files only, commit, rebase on the actual base, push | commit/push | policyengine-standards |
+| fix-verifier | Verify every fix and catch new issues | `{RUN_ROOT}/{PREFIX}-fix-pr-verification.md` | policyengine-model-development (references/variables.md, references/parameters.md, references/style.md) — country-model PRs only |
+| fix-pusher | Format approved paths. In push mode, stage, commit, rebase and push | commit/push | policyengine-standards |
 | comment-writer | Summarize actual fixes for GitHub from result files | `{RUN_ROOT}/{PREFIX}-fix-pr-comment.md` | — |
 
 Ownership: fix-parameters owns parameter YAMLs named in the plan; fix-variables owns
@@ -73,9 +73,14 @@ the isolation boundary. Pass concrete `RUN_ROOT`, `WORKTREE_ID`, and `PREFIX` va
 every delegate; no delegate may use process-global `/tmp/fix-pr-*` or
 `/tmp/{PREFIX}-...` paths.
 
-Resolve the PR: numeric argument → use directly; search text → resolve with
+For a CI handoff, use the PR URL to get its number. Export `GH_REPO` as its owner/repo
+for all PR commands. Keep the supplied commit and failing checks.
+Otherwise use a numeric argument directly or resolve search text with
 `gh pr list --search "$PR_ARG" --json number,title --jq '.[0].number'`; omitted → ask
 the user for a PR number or title. If a search matches nothing, report that and re-ask.
+
+**Posting mode**: if `--local`, run local-only. Otherwise ask the user whether to push
+changes and post a summary to GitHub when complete (default: push and post).
 
 **Worktree guard before checkout.** Inspect `git worktree list --porcelain` and the
 PR's `headRefName`:
@@ -100,6 +105,9 @@ verify the authenticated user has push permission on `HEAD_REPO`; otherwise stop
 editing. Never substitute the base repository or a convenient named remote for the PR's
 actual head repository.
 
+Before editing, compare `git rev-parse HEAD` and any handoff commit with
+`EXPECTED_HEAD_SHA`. Stop and report any mismatch.
+
 After checkout (or branch match), derive the prefix and initialize state:
 
 ```bash
@@ -116,16 +124,13 @@ phases, artifact paths, test commands, and elapsed time in
 PR number/head SHA and input hashes still match; invalidate dependents when the diff or
 selected fix scope changed; refuse artifacts recorded by another worktree.
 
-**Posting mode**: if `--local`, run local-only. Otherwise ask the user whether to push
-changes and post a summary to GitHub when complete (default: push and post).
-
 ## Phase 1: Gather context
 
 Run small structured commands only:
 
 ```bash
 gh pr view $PR_NUMBER --json title,body,author,baseRefName,headRefName
-gh pr checks $PR_NUMBER
+gh pr checks "$PR_NUMBER" --json name,bucket,link || echo "Inspect check results and errors" >&2
 gh pr diff $PR_NUMBER > {RUN_ROOT}/{PREFIX}-fix-pr-diff.txt
 ```
 
@@ -181,8 +186,9 @@ gh api graphql -F owner="${BASE_REPO%/*}" -F repo="${BASE_REPO#*/}" -F pr="$PR_N
 - include ALL comments from all authors and all three sources (review summaries, issue
   comments, inline review comments) — a reviewer may leave several separate issues
 
-Merge local-review findings and valid PR comments (deduplicate, preferring the more
-detailed version) and classify each issue:
+Pass the handoff and current checks to the context-gatherer. Report any lookup error.
+Include each failing check and its link or log, even without review comments.
+Merge duplicates with local findings and valid comments, then classify each issue.
 
 - CLEAR: obviously fixable (missing reference, formatting, hard-coded value)
 - AMBIGUOUS: might be by design (regulatory mismatch, unusual pattern choice)
@@ -195,9 +201,7 @@ found?; comment counts by freshness class), the PR's repository type — `countr
 Suggestions with `[CLASSIFICATION]` and `[POSSIBLY-FIXED]` tags and sources, and a
 totals summary. The coordinator reads only this file.
 
-If there are no issues at all, report "nothing to fix" and stop. If there is no local
-report AND no PR comments, report "no review findings found — run the review-program
-workflow first?" and stop.
+Stop with "nothing to fix" only if the combined inventory is empty.
 
 ## Phase 2: Fix plan (USER CHECKPOINT)
 
@@ -222,7 +226,7 @@ through decisions:
    (first, marked recommended), the alternative action when the evidence supports one,
    and `Skip — I'll handle this manually`.
 5. **Write the fix plan** to `{RUN_ROOT}/{PREFIX}-fix-pr-plan.md`: confirmed fixes with
-   assigned roles, skipped issues with reasons, and the fix order
+   approved paths, assigned roles, skipped issues with reasons, and the fix order
    (parameters → variables → tests → CI; fix-code → CI for non-country-model PRs). Do
    not edit before this file exists.
 
@@ -262,33 +266,39 @@ budget, classification-before-editing, and no-expectation-changes rules.
 
    At most 3 targeted repair cycles. Never change a policy expectation merely to make a
    test pass — resolve semantic disagreements against the cited evidence and the
-   approved plan. Do not format here; Phase 4 formats once. Write
+   approved plan. Leave formatting to Phase 4. Write
    `{RUN_ROOT}/{PREFIX}-fix-pr-ci-result.md` (≤15 lines): PASS/FAIL with counts,
    fixes applied, commands/test counts, targeted reruns, elapsed time. If still failing
    after 3 cycles, stop and report to the user.
 
 ## Phase 4: Verify and push
 
-**Verification gate** (role: fix-verifier). Check every plan item was actually
-addressed; no new hard-coded values; new parameters have references; patterns correct
-(`adds`, `add()`, entity levels). Write `{RUN_ROOT}/{PREFIX}-fix-pr-verification.md`
-(≤15 lines): fixed count / plan total, new issues, verdict CLEAN or HAS-ISSUES.
+For API and app PRs, all roles use the repository's own format, lint and test commands.
+Skip country-model skills and checks.
 
-If HAS-ISSUES: route each finding back to its owning fix role, then rerun the verifier.
-If it still fails after one targeted round, STOP and report the blocked gate — never
-push known-bad fixes.
+**Formatting** (fix-pusher, both modes). Format only approved paths. Use a global
+formatter only if all its writes stay in scope. Rerun the original formatting
+check and affected tests. If a check fails, report it and stop.
+
+**Verification** (fix-verifier). Check every plan item and look for new issues.
+For country models, check hard-coded values, parameter references, `adds`, `add()`
+and entity levels. Write `{RUN_ROOT}/{PREFIX}-fix-pr-verification.md` (≤15 lines)
+with the fixed count, plan total, new issues and verdict CLEAN or HAS-ISSUES.
+
+For HAS-ISSUES, send findings to the owning roles for one repair round. After
+their edits, repeat formatting and all affected checks before rerunning the
+verifier. Stop if any check fails or the verifier still finds issues.
 
 **Local research safety** (always): `sources/` contains local research — never delete
 or stage it (`git status --short -- sources/working_references.md` to confirm).
 
-**Local-only mode**: run `make format`, then skip to Phase 5.
+**Local-only mode** skips push permission checks, staging, commits and posting.
+Go to Phase 5.
 
 **Push mode** (role: fix-pusher):
 
-- run `make format` once; if formatting changed executable files, rerun only their
-  affected tests
-- stage ONLY files in the approved fix plan plus formatting/changelog changes; confirm
-  `sources/` is not staged
+- stage only approved paths and read the entire `git diff --cached`. Stop on any
+  unapproved change, including edits already staged or anything under `sources/`
 - commit: `Fix issues from review: {brief summary}`
 - resolve the PR's actual base branch with `gh pr view`, fetch it from the PR's base
   repository by URL (`PR_URL%/pull/*` — not a named remote, which may be a fork), and
@@ -354,4 +364,3 @@ The coordinator reads only the Short files — never the Full ones.
 | fix-ci still failing after 3 cycles | stop; report remaining failures |
 | Verification gate red after one retry round | stop; do not push |
 | Empty issue inventory | report "nothing to fix" and exit |
-| No review data at all | suggest running the review-program workflow first |
