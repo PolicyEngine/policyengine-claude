@@ -47,8 +47,8 @@ Common state patterns:
 | Program | Path family |
 |---|---|
 | State income tax rate (flat) | `gov.states.{state}.tax.income.rate` |
-| State income tax brackets (graduated) | `gov.states.{state}.tax.income.rates.brackets[N].{rate, threshold}` |
-| Per-filing-status brackets (GA-style) | `gov.states.{state}.tax.income.main.{filing}.brackets[N].{rate, threshold}` |
+| State income tax brackets (graduated) | `gov.states.{state}.tax.income.rates[N].{rate, threshold}` |
+| Per-filing-status brackets (GA-style) | `gov.states.{state}.tax.income.main.{filing}[N].{rate, threshold}` |
 | State EITC | `gov.states.{state}.tax.income.credits.earned_income.{match, rate}` |
 | State CTC | `gov.states.{state}.tax.income.credits.ctc.{amount, age_limit, phase_out}` |
 | State CDCC | `gov.states.{state}.tax.income.credits.cdcc.{match, rate}` |
@@ -242,8 +242,8 @@ PolicyEngine's API addresses bracket parameters by their **bracket index**, not 
   "parameter_path_family": "gov.irs.credits.ctc.amount.arpa",
   "bracket_structure": "indexed by age range; bracket[0] = ages 0-5, bracket[1] = ages 6-17",
   "current_values": {
-    "brackets[0].amount": {"2021-01-01": 3600, "2022-01-01": 0},
-    "brackets[1].amount": {"2021-01-01": 3000, "2022-01-01": 0}
+    "gov.irs.credits.ctc.amount.arpa[0].amount": {"2021-01-01": 3600, "2022-01-01": 0},
+    "gov.irs.credits.ctc.amount.arpa[1].amount": {"2021-01-01": 3000, "2022-01-01": 0}
   },
   "reform_snippet": {
     "gov.irs.credits.ctc.amount.arpa[0].amount": {"2026-01-01.2035-12-31": 3600},
@@ -253,7 +253,7 @@ PolicyEngine's API addresses bracket parameters by their **bracket index**, not 
 }
 ```
 
-The `[N]` index always corresponds to the YAML's `brackets:` list order. **Verify by reading the YAML** — bracket order is meaningful and not always sorted.
+The `[N]` index always corresponds to the YAML's `brackets:` list order. **Verify by reading the YAML** — bracket order is meaningful and not always sorted. Write the index straight after the scale's own name, as in `scale[N].rate`, and write `.brackets[N]` only where the model has a scale that is itself called `brackets`, such as `gov.irs.income.amt.brackets[0].rate`.
 
 **CRITICAL — reform-family toggles.** Many PE parameter families have an `in_effect` switch that gates ALL the child parameters. Setting the bracket amounts WITHOUT flipping the switch produces a reform-dict the API silently accepts but returns wrong numbers for. The CTC ARPA family is a known example:
 
