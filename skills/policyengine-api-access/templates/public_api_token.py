@@ -62,13 +62,14 @@ Any object with ``get(key)`` and item assignment works as the shared store; a
 plain ``dict`` keeps the token for one process only. Only the token and when to
 replace it are stored, never the client secret.
 
-A 401 is raised, never answered with a new token: it means the client is not on
-the Public API's allow list in this environment, or its tenant or audience is
-wrong, so a new token would be refused too and would only use up the tenant's
-monthly allowance. So a token that Auth0 has revoked stays in use until it is
-replaced, at most 24 hours later. To drop it sooner, delete its entry from the
-shared store (the key is "public-api-token <tenant> <audience> <client ID>") and
-restart the instances.
+A 401 is raised, never answered with a new token: it means the client's grant
+lacks internal_api:access in this environment, or its tenant or audience is
+wrong. A new token carries the same grant, so it would be refused too until the
+grant changes, and would only use up the tenant's monthly allowance. So a token
+that Auth0 has revoked, or one issued before the grant was corrected, stays in
+use until it is replaced, at most 24 hours later. To drop it sooner, delete its
+entry from the shared store (the key is
+"public-api-token <tenant> <audience> <client ID>") and restart the instances.
 
 Requests never follow redirects: a followed redirect would send the client
 secret, or the token, to wherever it points.

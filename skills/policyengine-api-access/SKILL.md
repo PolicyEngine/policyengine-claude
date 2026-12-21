@@ -10,7 +10,7 @@ description: |
   new operation, and 401/403/429/503.
   Triggers: api.policyengine.org, Public API, dashboard API, @policyengine/api-client, household
   calculate from the browser, economy comparison polling, NEXT_PUBLIC_API_URL, VITE_API_URL,
-  Auth0 client credentials, server token, PUBLIC_API_SERVER_CLIENT_IDS, Authentication is
+  Auth0 client credentials, server token, internal_api:access, Authentication is
   required, CORS error from the API.
   NOT for: Python analysis (policyengine skill) or the Public API's own endpoints and code
   (policyengine-api).
@@ -20,11 +20,11 @@ metadata:
 
 # Reaching the Public API from dashboards and servers
 
-The Public API (`PolicyEngine/policyengine-api`, https://api.policyengine.org) is becoming
-callable only by PolicyEngine's own servers. Once its credential requirement is switched on, it
-answers every request without a server credential with 401, except `GET`/`HEAD /health`,
-`GET /v2/openapi.json` and CORS preflights. Anything in browser code is public, so a page cannot hold that
-credential. Pages go through a server that does.
+The Public API (`PolicyEngine/policyengine-api`, https://api.policyengine.org) is callable
+only by PolicyEngine's own servers: it answers every request without a server credential with
+401, except `GET`/`HEAD /health`, `GET /v2/openapi.json` and CORS preflights. Anything in
+browser code is public, so a page cannot hold that credential. Pages go through a server that
+does.
 
 ## The rules
 
@@ -330,19 +330,27 @@ Also:
 ### Getting a client
 
 1. Ask for a client for your caller in a new issue in `PolicyEngine/policyengine-api`, in
-   PolicyEngine's Slack, or both. Say which repository and service it is, and which
-   environments it needs: production, and staging if previews or local work call the Public
-   API too.
+   PolicyEngine's Slack, or both. Say which repository and service it is, which environments
+   it needs (production, and staging if previews or local work call the Public API too), and
+   whether it uses `/v2/team-reports`.
 2. The Public API's maintainers create a machine-to-machine application in each tenant, with only the
-   `client_credentials` grant and a grant for that tenant's audience, and put the secret straight
-   into your caller's secret store. A secret never goes in an issue, a chat message, a PR or a
-   file.
-3. They add the client ID to `PUBLIC_API_SERVER_CLIENT_IDS` in policyengine-api's GitHub
-   `production` (and `staging`) environment and redeploy the Public API.
-4. **Only then deploy code that sends the token.** A valid token of a client that is not on the
-   list gets 401 today, even while requests without any `Authorization` header are still served.
-5. Check it: `GET /health` with the token answers 200. The Public API checks a sent token on
-   every route, including `/health`, so 401 there means the client, tenant or audience is wrong.
+   `client_credentials` grant and a grant for that tenant's audience.
+3. They give the client's grant for that tenant's audience the permission
+   `internal_api:access`. A server that creates, reads, changes or deletes team reports through
+   `/v2/team-reports` also gets `team_reports:write`. Only then do they put the secret straight
+   into your caller's secret store, so the server's first token already holds the permissions.
+   A secret never goes in an issue, a chat message, a PR or a file. api.policyengine.org itself
+   needs no setting change and no redeployment: the permissions are given in Auth0 alone.
+4. Check it: `GET /health` with the token answers 200. The Public API checks a sent token on
+   every route, including `/health`, so 401 "Authentication is required" there means the
+   client's grant lacks `internal_api:access`, the client, tenant or audience is wrong, the
+   token has expired, or the token was issued before the grant held the permission (step 5).
+5. A token keeps the permissions its grant held when Auth0 issued it. A server that already
+   holds a token from before its grant was given `internal_api:access` (or `team_reports:write`)
+   drops it from everywhere it keeps it (memory, and any shared store or cache), so that its
+   next request asks Auth0 for a new one, or waits up to 24 hours for it to expire. With the
+   template, delete its entry from the shared store and restart the instances, as its
+   docstring says.
 
 ## Local development and previews
 
@@ -390,10 +398,11 @@ could be read), `message`, `body` and `retryAfterSeconds`. The dashboard API's o
 | Status | From | Meaning | What to do |
 |---|---|---|---|
 | 400 | Dashboard API | A missing or unknown field, or a malformed value | Fix the request; `message` names the field |
-| 401 | Public API | `{"status":"error","message":"Authentication is required"}` with `WWW-Authenticate: Bearer`. Usually the server's own token: an invalid or expired token, a client not on the allow list, a client token from another tenant, two `Authorization` headers, or, once the requirement is on, no server credential. A user route answers the same when the server forwards no user credential | Server: do not request another token, which would be refused too and counts against the tenant's monthly allowance. On a user route, check first that the request forwarded the user's credential; otherwise check that the client is listed in that environment and that its tenant and audience match, and report it. Page: the website's own credential failed; show an error, do not retry in a loop |
+| 401 | Public API | `{"status":"error","message":"Authentication is required"}` with `WWW-Authenticate: Bearer`. Usually the server's own token: an invalid or expired token, a client whose grant lacks `internal_api:access`, a token issued before its client's grant held `internal_api:access`, a client token from another tenant, two `Authorization` headers, or no server credential. A user route answers the same when the server forwards no user credential | Server: do not request another token, which would be refused too while the grant is unchanged and counts against the tenant's monthly allowance. On a user route, check first that the request forwarded the user's credential; otherwise check that the client's grant for that environment's audience holds `internal_api:access` and that the token's tenant and audience are that environment's. If the grant was corrected after the server's token was issued, drop that token ("Getting a client", step 5); otherwise report it. Page: the website's own credential failed; show an error, do not retry in a loop |
 | 401 | Public API user routes | `WWW-Authenticate: Bearer error="invalid_token"` and "The bearer access token is invalid": the forwarded `PolicyEngine-User-Authorization` token is invalid or expired | Keep the server token; the user signs in again |
 | 403 | Dashboard API | "Pages on this origin may not call the dashboard API." The page's origin is not allowed | Serve the page through its rewrite in `appZoneRoutes.ts`, or add its exact host to the allow list in `cors.ts`. A cross-origin page cannot read this answer: the browser reports a CORS error and the client throws with `status` `null` |
 | 403 | Public API user routes | A forwarded `PolicyEngine-User-Authorization` token is a machine-to-machine token, not a user's | Forward only a signed-in user's own token there |
+| 403 | `/v2/team-reports` | "This resource requires a server credential with the team_reports:write permission": the caller is not a server whose token holds `team_reports:write` | Ask for the permission on the client's grant ("Getting a client", step 3), then drop the stored token (step 5) |
 | 404 | Dashboard API | An unknown country in `/api/metadata/{country}` | Use `us` or `uk` |
 | 415 | Dashboard API | The body's `Content-Type` is not JSON | Send `Content-Type: application/json`; the client does |
 | 429 | Dashboard API firewall | "Too Many Requests" as text/plain, with no `Retry-After` and no CORS headers: one IP address passed a per-minute limit | Wait for the 60-second window to end before sending again; never retry at once. On another origin (localhost) the page sees a network failure with `status` `null` instead, so treat repeated `null` statuses during heavy use the same way |
