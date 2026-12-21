@@ -125,8 +125,8 @@ r = pe.us.calculate_household(
 )
 assert round(r.tax_unit.ctc) == 4_400          # 2 children x $2,200 (OBBBA, 2026)
 assert round(r.tax_unit.eitc) == 7_316         # federal EITC (tax_unit)
-assert round(r.spm_unit.snap) == 8_061         # annual = sum of 12 monthly allotments
-assert round(r.household.household_net_income) == 47_929
+assert round(r.spm_unit.snap) == 6_813         # annual = sum of 12 monthly allotments
+assert round(r.household.household_net_income) == 46_636
 ```
 
 Here `income_tax` is about −$10,691 (refundable EITC + CTC exceed liability), so
@@ -223,7 +223,7 @@ r = pe.us.calculate_household(
     extra_variables=["ca_eitc"],
 )
 assert round(r.tax_unit.eitc) == 4_427          # federal EITC
-assert round(r.tax_unit.ca_eitc, 2) == 401.89   # CalEITC (state)
+assert round(r.tax_unit.ca_eitc, 2) == 408.80   # CalEITC (state)
 assert r.tax_unit.state_income_tax < 0          # refundable CA credits exceed liability
 ```
 
@@ -236,7 +236,7 @@ SNAP is the US benefit whose timing most often surprises analysts. Everything be
 against the model source.
 
 **SNAP is monthly.** `snap` and its inputs have `definition_period = MONTH`. When
-`calculate_household` reports an annual figure (like the $8,061 above), it is the **sum of twelve
+`calculate_household` reports an annual figure (like the $6,813 above), it is the **sum of twelve
 monthly allotments** — not one annual calculation. That is why SNAP produces partial-year cliffs
 that annual-only reasoning misses.
 

@@ -87,7 +87,7 @@ result = pe.us.calculate_household(
     extra_variables=["income_tax"],
 )
 assert result.tax_unit.ctc == 2_200          # OBBBA CTC, 2026
-assert round(result.household.household_net_income) == 46_369
+assert round(result.household.household_net_income) == 47_897
 print(result.spm_unit.snap, result.tax_unit.eitc, result.tax_unit.income_tax)
 ```
 
@@ -272,7 +272,7 @@ Certified defaults resolve automatically — **do not pass raw `hf://` URIs**:
 
 | Name | What | Notes |
 |---|---|---|
-| `populace_us_2024` | US default (Microcosm, ~57k households calibrated to ~5.7k targets) | public |
+| `microcosm_us_2024` | US default (Microcosm, ~57k households calibrated to ~5.7k targets) | public |
 | `populace_us_2024_acs_local` | US local-area build (~1.6M households; ACS records draw a district and county from PUMA overlaps, donor records keep block-based geography) | load **by name**. It's the `dataset_path` of the state and congressional-district entries in `region_registry`, but `Simulation` uses whatever dataset you pass |
 | `microcosm_uk_2024_25` | UK default (Microcosm) | private HF repo — set `HUGGING_FACE_TOKEN` |
 
@@ -389,7 +389,7 @@ manifest = json.loads(
 )
 us = manifest["data_releases"]["us"]
 print(versions, us["default_dataset"], us["build_id"])
-assert us["default_dataset"].startswith("populace_us")
+assert us["default_dataset"].startswith("microcosm_us")
 ```
 
 When the user asks for "the latest," verify the released version on PyPI
