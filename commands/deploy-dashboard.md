@@ -336,4 +336,4 @@ Present deployment summary to the user:
 | Wrong Modal workspace | `modal profile activate policyengine` | `policyengine-tools` |
 | 404 on Vercel URL | Wait 30s for propagation, check Vercel dashboard | `policyengine-tools` |
 | API returns errors | Check Modal logs: `modal app logs DASHBOARD_NAME` | `policyengine-tools` |
-| Hash sync broken | Check postMessage calls in embedding.ts | `policyengine-tools` |
+| Hash sync broken | Check the `updateHash` call in embedding.ts | `policyengine-tools` |

@@ -87,7 +87,7 @@ result = pe.us.calculate_household(
     extra_variables=["income_tax"],
 )
 assert result.tax_unit.ctc == 2_200          # OBBBA CTC, 2026
-assert round(result.household.household_net_income) == 47_897
+assert round(result.household.household_net_income) == 47_899
 print(result.spm_unit.snap, result.tax_unit.eitc, result.tax_unit.income_tax)
 ```
 

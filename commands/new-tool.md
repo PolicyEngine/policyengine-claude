@@ -115,11 +115,7 @@ export default function Home() {
     const p = new URLSearchParams();
     // Add your params here, e.g.: p.set("income", params.income);
     if (countryId !== "us" && !isEmbedded) p.set("country", countryId);
-    const hash = `#${p.toString()}`;
-    window.history.replaceState(null, "", hash);
-    if (isEmbedded) {
-      window.parent.postMessage({ type: "hashchange", hash }, "*");
-    }
+    window.history.replaceState(null, "", `#${p.toString()}`);
   }
 
   function getShareUrl() {

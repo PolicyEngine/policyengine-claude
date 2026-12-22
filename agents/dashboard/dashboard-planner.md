@@ -514,7 +514,7 @@ tests:
     - name: "country_detection"
       description: "Reads country from #country= hash parameter"
     - name: "hash_sync"
-      description: "Input changes update URL hash and postMessage to parent"
+      description: "Input changes update the URL hash, and nothing is posted to a parent page"
     - name: "share_urls"
       description: "Share URLs point to policyengine.org, not Vercel"
 ```

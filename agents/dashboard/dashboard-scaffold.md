@@ -608,7 +608,7 @@ Do NOT use `public/favicon.svg` + `icons: { icon: '/favicon.svg' }` in metadata 
 
 #### Embedding Boilerplate
 
-Generate country detection, hash sync, and share URL helpers in `lib/embedding.ts`:
+Generate country detection, hash sync, and share URL helpers in `lib/embedding.ts`. Hash sync only updates the page's own address: policyengine.org serves each dashboard at its own address, so don't send the hash to a parent page with `postMessage`.
 
 ```typescript
 export function getCountryFromHash(): string {
@@ -624,11 +624,7 @@ export function updateHash(params: Record<string, string>, countryId: string) {
   const p = new URLSearchParams();
   Object.entries(params).forEach(([k, v]) => p.set(k, v));
   if (countryId !== "us" && !isEmbedded()) p.set("country", countryId);
-  const hash = `#${p.toString()}`;
-  window.history.replaceState(null, "", hash);
-  if (isEmbedded()) {
-    window.parent.postMessage({ type: "hashchange", hash }, "*");
-  }
+  window.history.replaceState(null, "", `#${p.toString()}`);
 }
 
 export function getShareUrl(countryId: string, slug: string): string {

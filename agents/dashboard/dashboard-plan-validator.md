@@ -53,14 +53,17 @@ For each component in `plan.yaml`:
 # Country detection from hash
 grep -rn 'getCountryFromHash|country.*hash' app/ lib/ components/ --include='*.ts' --include='*.tsx' | grep -v node_modules
 
-# Hash sync with postMessage
-grep -rn 'postMessage|hashchange' app/ lib/ components/ --include='*.ts' --include='*.tsx' | grep -v node_modules
+# Hash sync: input changes update the page's own address
+grep -rnE 'updateHash|history\.replaceState' app/ lib/ components/ --include='*.ts' --include='*.tsx' | grep -v node_modules
+
+# No message to a parent page: this must find nothing
+grep -rn 'parent\.postMessage' app/ lib/ components/ --include='*.ts' --include='*.tsx' | grep -v node_modules
 
 # Share URLs pointing to policyengine.org
 grep -rn 'policyengine.org' app/ lib/ components/ --include='*.ts' --include='*.tsx' | grep -v node_modules
 ```
 
-All three embedding features must be present.
+Country detection, hash sync, and share URLs must all be present, and the `postMessage` search must find nothing.
 
 #### 4. Loading and Error States
 
