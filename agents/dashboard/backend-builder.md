@@ -30,9 +30,9 @@ Builds the data layer for a dashboard based on the approved `plan.yaml`.
 **Always prefer simpler patterns.** The plan's `data_pattern` comes from the four options in the `policyengine-tools` skill's "Data and backend patterns", checked in this order. Check it against them before building a custom backend:
 
 1. **Are the inputs a small, fixed set known before deploying?** → Use Pattern A/D (`precomputed` / `precomputed-csv`)
-2. **Can the dashboard API give each result as it is?** It calculates households (every charted input in `axes` in the same call), stores a parameter reform and compares it with current law across the economy, and reads country metadata. → Use Pattern B (`policyengine-api`)
-3. **Does it need a Public API route outside those four, used unchanged?** → Ask for a new dashboard operation (policyengine-api-access), and precompute until it ships
-4. **Otherwise: outputs specific to this dashboard that the Public API's economy result doesn't include and precomputing can't cover, or a dataset the Public API doesn't serve.** → Use Pattern C (`custom-modal`) with gateway + polling
+2. **Can the dashboard API give each result as it is?** It calculates households (every charted input in `axes` in the same call), compares a parameter reform with current law across the economy, and reads the country's variables, parameters and parameter values. → Use Pattern B (`policyengine-api`)
+3. **Does it need a Public API route outside the dashboard API's operations, used unchanged?** → Ask for a new dashboard operation (policyengine-api-access), and precompute until it ships
+4. **Otherwise: outputs specific to this dashboard that the dashboard API's economy result doesn't include and precomputing can't cover, or a dataset the Public API doesn't serve.** → Use Pattern C (`custom-modal`) with gateway + polling
 
 A structural reform goes into the country package as a contributed reform switched on by a `gov.contrib.…` parameter, and then uses Pattern B; it is not a reason for Pattern C.
 
@@ -126,7 +126,7 @@ Create `lib/api/__tests__/client.test.ts`:
 
 ## Pattern B: the dashboard API (`policyengine-api`)
 
-When `data_pattern: policyengine-api`, the page calls www.policyengine.org's dashboard API through `@policyengine/api-client`. The website's server adds PolicyEngine's credential and forwards the other operations to the Public API, and household calculations to API v2, so no custom backend is needed. **The page never calls `api.policyengine.org`**: the Public API is becoming callable only by PolicyEngine's servers. The `policyengine-api-access` skill has the four operations, polling, the origins the dashboard API accepts, and its errors.
+When `data_pattern: policyengine-api`, the page calls www.policyengine.org's dashboard API through `@policyengine/api-client`. The website's server adds PolicyEngine's credential and sends economy comparisons, catalog reads and household calculations to API v2, so no custom backend is needed. A page reaches the catalog reads of variables and parameters at `GET /api/metadata/v2/{path}`. **The page never calls `api.policyengine.org`**: the Public API is becoming callable only by PolicyEngine's servers. The `policyengine-api-access` skill has the operations, polling, the origins the dashboard API accepts, and its errors.
 
 ### Step 1: Install the client and define types
 
@@ -142,8 +142,10 @@ Read the plan's endpoints and write the household and result types. Use `type` a
 /**
  * A household in PolicyEngine's situation format: values keyed by year, and null for
  * each output to calculate. The group entities differ by country (US: tax_units,
- * spm_units, families, marital_units, households; UK: benunits, households); read them
- * from the country's metadata. `axes` varies one input over a range (integrator Step 6).
+ * spm_units, families, marital_units, households; UK: benunits, households). Each
+ * variable's `entity`, from `getVariables`, names the group it belongs to in the singular:
+ * `person` for people, `family` for families, and otherwise the plural without its "s"
+ * (`tax_unit`, `benunit`). `axes` varies one input over a range (integrator Step 6).
  */
 export type Household = {
   people: Record<string, Record<string, Record<string, number | boolean | string | null>>>;
@@ -203,7 +205,7 @@ export function calculate(
 }
 ```
 
-For a reform, pass its parameter changes as `policy` to `calculateHousehold`. For an economy-wide comparison, store the reform with `createPolicy` and poll with `compareEconomy` (current law's policy ID is 2 for `us`, 1 for `uk`).
+For a reform, pass its parameter changes as `policy` to `calculateHousehold`. For an economy-wide comparison, pass the reform to `compareEconomy` as `reform`, and leave out `baseline` to compare it with current law; `compareEconomy` starts the comparison and polls it until it finishes.
 
 ### Step 3: Build React Query Hooks
 

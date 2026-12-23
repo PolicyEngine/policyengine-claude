@@ -5,7 +5,7 @@ description: |
   (api.policyengine.org) from a dashboard, tool, backend, Modal app, Vercel function or CI
   job. The Public API serves only PolicyEngine's servers: pages call www.policyengine.org's
   dashboard API through @policyengine/api-client, and servers send their own Auth0
-  client-credentials token. Covers the rules, the four dashboard operations, polling, allowed
+  client-credentials token. Covers the rules, the dashboard operations, polling, allowed
   origins, cached server tokens, getting a client, local development and previews, asking for a
   new operation, and 401/403/429/503.
   Triggers: api.policyengine.org, Public API, dashboard API, @policyengine/api-client, household
@@ -53,19 +53,25 @@ The dashboard API serves `us` and `uk` only. A dashboard for another country, su
 precomputes its results with that country's package (`policyengine-canada`) or, when it can't,
 runs that package in its own backend (policyengine-tools, Pattern C).
 
-If a backend exists only to relay one of the four dashboard operations, drop it and call the
+If a backend exists only to relay one of the dashboard operations, drop it and call the
 dashboard API from the page instead. Whether a dashboard needs a backend at all is settled by
 the four options, checked in order, in policyengine-tools' "Data and backend patterns".
 
 ## From pages: the dashboard API
 
-www.policyengine.org (`website/` in `PolicyEngine/policyengine-app-v2`) serves four operations.
-Its server adds PolicyEngine's credential, so a dashboard needs none, and dashboards never see
-the Public API's paths.
+www.policyengine.org (`website/` in `PolicyEngine/policyengine-app-v2`) serves the operations
+in the table below. Its server adds PolicyEngine's credential, so a dashboard needs none.
+Household calculations, economy comparisons and the catalog reads run on API v2; only the
+catalog reads keep API v2's own paths, after `/api/metadata/v2/`.
 
 ```bash
 npm install @policyengine/api-client
 ```
+
+`compareEconomy` takes the reform itself from `@policyengine/api-client` 0.3.0 on; versions 0.1
+and 0.2 take the IDs of stored policies instead. npm's `^` range below 1.0 never moves to a newer
+minor version, so a dashboard on `^0.1` or `^0.2` changes its range to `^0.3.0` before it calls
+`compareEconomy` as below.
 
 ```ts
 import {
@@ -85,36 +91,54 @@ const household = await policyengine.calculateHousehold({
   policy: { "gov.irs.credits.ctc.amount.base[0].amount": { "2026-01-01.2100-12-31": 3000 } },
 });
 
-const reformId = await policyengine.createPolicy({
-  country: "us",
-  parameters: { "gov.irs.credits.ctc.amount.base[0].amount": { "2026-01-01.2100-12-31": 3000 } },
-});
 const impact = await policyengine.compareEconomy(
-  { country: "us", policy: reformId, baseline: 2, region: "us", year: 2026 },
+  {
+    country: "us",
+    region: "us",
+    year: 2026,
+    reform: { "gov.irs.credits.ctc.amount.base[0].amount": { "2026-01-01.2100-12-31": 3000 } },
+  },
   { onProgress: (answer) => console.log(answer.status) },
 );
 
-const metadata = await policyengine.getMetadata("uk");
+const { variables } = await policyengine.getVariables("us");
+const { version } = await policyengine.getMetadata<{ version: string }>("uk");
 ```
 
 | Operation | Request | Answer |
 |---|---|---|
 | `POST /api/household/calculate` | JSON `{country, household, policy?}`; `policy` is parameter changes, current law when omitted | `{status, message, result}`, as API v1's `/{country}/calculate` answered; `calculateHousehold` resolves with `result` |
-| `POST /api/policies` | JSON `{country, parameters}` | `{id}`: 201 for a new policy, 200 for an identical stored one; `createPolicy` resolves with the ID |
-| `GET /api/economy/compare` | Query `country`, `policy`, `baseline`, `region`, `year`, each exactly once | `{status: "computing" \| "ok" \| "error", result, …}`, never cached |
-| `GET /api/metadata/{country}` | — | `{status, message, result}`, cached by browsers for an hour (`max-age=3600`) |
+| `POST /api/economy/compare` | JSON `{country, region, year, reform, baseline?}`; no `baseline` means current law | 201 `{report, run}`: the IDs of API v2's report and of the run that calculates it |
+| `GET /api/economy/compare` | Query `country`, `report`, `run`, each exactly once, with the IDs the start gave | `{status: "computing" \| "ok" \| "error", message, result}`, `result` being API v2's economy result once `status` is `ok`; never cached. `compareEconomy` sends the start, reads until the comparison finishes and resolves with `result` |
+| `GET /api/metadata/{country}` | — | `{status, message, result}`, cached by browsers for an hour (`max-age=3600`). A page reads only `result.version`, the country package version API v1 runs |
+| `GET /api/metadata/v2/{path}` | `path` is one of API v2's five catalog reads below, with the query `country_id` (`us` or `uk`) | API v2's answer unchanged: `{status, message, result}`, or the search file itself, cached by browsers and Vercel's CDN for an hour |
 
-- `country` is `us` or `uk`. An unknown body field (household calculation, policies) or query
-  parameter (economy comparison) is refused with 400, and a body whose `Content-Type` is not
-  JSON with 415.
-- `policy` and `baseline` are policy IDs (whole numbers). `baseline` is current law's ID:
-  2 for `us`, 1 for `uk` (`result.current_law_id` in the metadata). `year` is four digits;
-  `region` is `us`, `uk` or a sub-national region such as `state/ca`, at most 200 characters.
+| Catalog read (`path`) | Other query parameters | Client function | It resolves with |
+|---|---|---|---|
+| `model-catalog/variables` | — | `getVariables(country)` | a `CatalogVariables`, whose `variables` lists every variable of the model, with its entity, label and unit |
+| `parameters/children` | `parent_path`, `offset`, `limit` | `getParameterChildren(country, parentPath)` | a list of `CatalogParameterChild`: what is directly in one folder of parameters, such as `gov.irs.credits`, its folders and its parameters, without values; `""` is the top level. It sends as many requests as the folder needs, 500 children each |
+| `model-catalog/parameters` | `name`, 1 to 100 times | `getParameters(country, names)` | a `CatalogParameters`, whose `parameters` lists the named parameters with their values under current law, and `missing_names` the names the model has no parameter for |
+| `model-catalog/dynamic-parameters` | — | `getDynamicParameters(country)` | a `CatalogDynamicParameters`, whose `parameters` lists every dynamic parameter, such as a labour supply elasticity, with its values; the other reads leave these out |
+| `parameters/search-file` | — | `getParameterSearchFile(country)` | a `ParameterSearchFile`, the name and label of every parameter under `gov`, for a search: about 24 MB for the US, 1 MB compressed |
+
+- `country` is `us` or `uk`. An unknown body field (household calculation, economy-comparison
+  start) or query parameter (economy-comparison read, `/api/metadata/v2/` reads) is refused
+  with 400, a body whose `Content-Type` isn't JSON (`application/json` or
+  `application/…+json`) with 415, and one that isn't valid JSON with 400.
+- `reform` and `baseline` map each parameter path to its values keyed by a start and an end
+  date joined by a dot (`{"gov.states.mo.tax.income.rates[1].rate": {"2027-01-01.2100-12-31":
+  0.04}}`), as `policy` does for a household calculation. `reform` names at least one
+  parameter. JSON has no infinite number and JavaScript writes `Infinity` as `null`, so an
+  infinite value is sent as the text "Infinity" or "-Infinity". A parameter API v2 doesn't
+  have, or a dynamic parameter (one that `getDynamicParameters` lists), is refused with 400
+  naming it. A comparison names at most 500 parameters, in `reform` and `baseline` together.
+  `year` is four digits; `region` is `us`, `uk` or one of API v2's sub-national region codes,
+  such as `state/mo`, at most 200 characters.
 - `household` keys each value by its year (`age: { 2026: 40 }`), by months of that year
   (`"2026-01"`), or by the eternity period (`ETERNITY`), as in the example above; read
-  variable and parameter names from the metadata. A household given only plain values names
-  no year and is calculated for the current calendar year, so a dashboard for a set year keys
-  its values by that year. `policy` gives each parameter's values by period.
+  variable and parameter names with `getVariables` and `getParameterChildren`. A household
+  given only plain values names no year and is calculated for the current calendar year, so a
+  dashboard for a set year keys its values by that year. `policy` gives each parameter's values by period.
 - `POST /api/household/calculate` calculates on API v2's `/v2/household-calculations`: the
   website's server submits the household and reads the calculation until it finishes, for up
   to 10 minutes. It calculates one year, so a household is refused with 400 when its values
@@ -128,20 +152,23 @@ const metadata = await policyengine.getMetadata("uk");
   one household with `axes` (`[[{ name: "employment_income", period: "2026", min: 0, max:
   200000, count: 41 }]]`) and its value `null`; each output comes back as a list over the
   points. Never send one calculation per point: the limit is 30 a minute.
-- Each method takes `{ signal }` to cancel. The result type is a type argument
-  (`calculateHousehold<MyHousehold>(…)`), not checked at run time.
+- Each method takes `{ signal }` to cancel. The result type of `calculateHousehold`,
+  `compareEconomy` and `getMetadata` is a type argument (`calculateHousehold<MyHousehold>(…)`),
+  not checked at run time; the five catalog functions have types of their own, which the
+  package exports.
 
-**Polling.** `compareEconomy` reads the comparison every 5 seconds until `status` is `ok`, and
-gives up after 30 minutes with `EconomyComparisonTimeoutError`. After a 429 it waits for
-`Retry-After`, or 60 seconds (`RATE_LIMIT_WAIT_MILLISECONDS`, the firewall's window) when there
-is none, but never less than one interval or one second, and keeps polling. A page on another
-origin cannot read the firewall's 429 (see rate limits below), so there polling stops with
-`status` `null`. After a 502, 503 or 504 it waits for `Retry-After`, or one interval, and the
-fourth such failure since the last answer ends polling. A comparison
-that failed (502 with
-`status: "error"` and `retry_after_seconds`) is thrown at once: the Public API keeps that
-failure for `retry_after_seconds`, so polling sooner returns it again. Keep
-`intervalMilliseconds` at a few seconds. Use `getEconomyComparison` for one read.
+**Polling.** `compareEconomy` sends the start once; a start that isn't answered with 201,
+429 included, is thrown at once, as `calculateHousehold` does. It then reads the comparison
+every 5 seconds until `status` is `ok`, and gives up after 30 minutes with
+`EconomyComparisonTimeoutError`. After a 429 it waits for `Retry-After`, or 60 seconds
+(`RATE_LIMIT_WAIT_MILLISECONDS`, the firewall's window) when there is none, but never less
+than one interval or one second, and keeps polling. A page on another origin cannot read the
+firewall's 429 (see rate limits below), so there polling stops with `status` `null`. After a
+502, 503 or 504 it waits for `Retry-After`, or one interval, and the fourth such failure since
+the last answer ends polling. A comparison that failed answers HTTP 200 with
+`status: "error"` and the reason in `message`, and is thrown at once as a
+`PolicyEngineApiError` with `status` 200; reading it again gives the same answer. Keep
+`intervalMilliseconds` at a few seconds.
 
 **Where pages may call it from.** The client's default `baseUrl` is
 `https://www.policyengine.org`. The dashboard API answers browser requests from:
@@ -177,17 +204,17 @@ deployed, so a release that sends readers to that host needs the rewrite first.
 
 **Rate limits.** www.policyengine.org's Vercel firewall limits each IP address in
 fixed 60-second windows, counted per Vercel region: 30 household calculations, 120
-economy-comparison reads, and 300 policy creations and metadata reads together. Everyone behind one address, such
-as an office network, shares them. Over a limit the firewall answers before the dashboard API
-runs: 429, text/plain "Too Many Requests", no `Retry-After` (so `retryAfterSeconds` is `null`)
+economy-comparison starts and reads, and 300 metadata reads, the catalog reads included.
+Everyone behind one address, such as an office network, shares them. Over a limit the
+firewall answers before the dashboard API runs: 429, text/plain "Too Many Requests", no `Retry-After` (so `retryAfterSeconds` is `null`)
 and no CORS headers. A page on www.policyengine.org reads that 429; a page on another origin,
 such as `http://localhost` in development, gets a network failure (`status` `null`). Requests
 are accepted again when the window ends. Calculate on a user's action or after a debounce, not
 on every keystroke.
 
 **Stay at half of each limit.** Design a page so one person's normal use takes at most 15
-household calculations, 60 economy-comparison reads, and 150 policy creations and metadata
-reads in any minute. Everyone behind one address shares the limits, so the rest is theirs.
+household calculations, 60 economy-comparison starts and reads, and 150 metadata reads in any
+minute. Everyone behind one address shares the limits, so the rest is theirs.
 When a calculation is refused for the limit anyway (429 on www.policyengine.org, `status`
 `null` elsewhere), keep the last answer on screen and say that everyone on the same network,
 such as a workshop or an office, shares a limit on calculations a minute, and that the page can
@@ -202,10 +229,12 @@ calculate again within a minute. Don't send the calculation again until then.
   dashboard API too, so both use the same model release ("From a dashboard's precompute
   script", below).
 - `compareEconomy` reads every 5 seconds, which is 12 reads a minute for each comparison in
-  progress, so run at most five comparisons at once, and one where you can.
-- Don't load the metadata in a page unless the page needs it: the US metadata is about 75 MB
-  uncompressed. Take the variable and parameter names and labels the page needs at build
-  time. A page that does need it reads it once per page load.
+  progress, and its start counts with them. So run at most four comparisons at once, and one
+  where you can: four send 52 requests in their first minute, and five would send 65.
+- Load only the parameters a page shows: one folder of parameters at a time with
+  `getParameterChildren`, the values of the parameters shown with `getParameters`, and the
+  search file only when a visitor searches. Take the names and labels a page needs at build
+  time where it can.
 
 A feature that can't fit this budget, even with `axes`, is precomputed; only one that can't be
 precomputed goes to the dashboard's own backend (policyengine-tools, "Data and backend
@@ -247,14 +276,18 @@ def calculate_household(country: str, household: dict, policy: dict | None = Non
         return response.json()["result"]
 ```
 
-Fixed comparisons of a policy with current law work the same way through `/api/policies` and
-`/api/economy/compare`. Poll the way `compareEconomy` does for pages: read every 5 seconds until
-`status` is `ok`, and give up after 30 minutes; after a 429, wait for `Retry-After`, or 60 seconds
-when there is none; after another 502, 503 or 504, wait for `Retry-After`, or 5 seconds, and
-stop after the fourth in a row; and stop at once on a failed comparison (502 with
-`status: "error"` and `retry_after_seconds`), because the Public API returns the same failure
-until `retry_after_seconds` has passed. A loop that only waits for `ok` keeps reading a failed
-comparison until the job's time limit, which is six hours by default on GitHub Actions.
+Fixed comparisons of a reform with current law work the same way. Send
+`POST https://www.policyengine.org/api/economy/compare` with JSON
+`{country, region, year, reform}` (the rules under the table above), giving its request a time
+limit longer than the start can take, about 110 seconds, then read
+`GET https://www.policyengine.org/api/economy/compare?country=&report=&run=` with the `report`
+and `run` its answer gives. After a 429 to the start, wait 60 seconds and send it again. Poll
+the way `compareEconomy` does for pages: read every 5 seconds until `status` is `ok`, and give
+up after 30 minutes; after a 429, wait for `Retry-After`, or 60 seconds when there is none;
+after a 502, 503 or 504, wait for `Retry-After`, or 5 seconds, and stop after the fourth in a
+row; and stop at once on `status: "error"`, because reading a failed comparison again
+gives the same answer. A loop that only waits for `ok` keeps reading a failed comparison until
+the job's time limit, which is six hours by default on GitHub Actions.
 
 ## From servers: your own Auth0 client
 
@@ -369,11 +402,11 @@ Also:
 
 ## Asking for a new dashboard operation
 
-The dashboard API has exactly the four operations above. Ask for a new one only when a page
+The dashboard API has exactly the operations above. Ask for a new one only when a page
 needs a Public API route outside them, used unchanged, that other dashboards would plausibly
 use too, such as the budget-window comparison. "Used unchanged" means the page sends inputs
 the route already accepts and uses its answer as it comes back, with nothing computed on top.
-Anything else the four can't give is precomputed, fixed in the country package or the Public
+Anything else they can't give is precomputed, fixed in the country package or the Public
 API, or, last, the dashboard's own backend (policyengine-tools, "Data and backend patterns").
 The Public API's model being older than the one you need is a reason for none of these
 while the `policyengine` package's model bundle is updated weekly; policyengine-tools' "Data
@@ -397,21 +430,21 @@ could be read), `message`, `body` and `retryAfterSeconds`. The dashboard API's o
 
 | Status | From | Meaning | What to do |
 |---|---|---|---|
-| 400 | Dashboard API | A missing or unknown field, or a malformed value | Fix the request; `message` names the field |
+| 400 | Dashboard API | A missing or unknown field, a malformed value, or a reform naming a parameter API v2 doesn't have | Fix the request; `message` names the field or the parameters |
+| 400–599 | API v2, passed on | A request the dashboard API sent on to API v2, such as an economy comparison or a catalog read, that API v2 refused or failed. The dashboard API passes on API v2's status, JSON body and `Retry-After` unchanged: for example 404 for a `run` that isn't the `report`'s, or 422 for a query value API v2 can't read | A 429: wait for `Retry-After`, or 60 seconds when there is none, before sending again. A 401 or 403: API v2 refused the website's own credential, as in the Public API's 401 row; show an error and don't retry. Another status below 500: fix the request from the error's `body`. 500 or more: retry later with back-off, after `Retry-After` when there is one |
 | 401 | Public API | `{"status":"error","message":"Authentication is required"}` with `WWW-Authenticate: Bearer`. Usually the server's own token: an invalid or expired token, a client whose grant lacks `internal_api:access`, a token issued before its client's grant held `internal_api:access`, a client token from another tenant, two `Authorization` headers, or no server credential. A user route answers the same when the server forwards no user credential | Server: do not request another token, which would be refused too while the grant is unchanged and counts against the tenant's monthly allowance. On a user route, check first that the request forwarded the user's credential; otherwise check that the client's grant for that environment's audience holds `internal_api:access` and that the token's tenant and audience are that environment's. If the grant was corrected after the server's token was issued, drop that token ("Getting a client", step 5); otherwise report it. Page: the website's own credential failed; show an error, do not retry in a loop |
 | 401 | Public API user routes | `WWW-Authenticate: Bearer error="invalid_token"` and "The bearer access token is invalid": the forwarded `PolicyEngine-User-Authorization` token is invalid or expired | Keep the server token; the user signs in again |
 | 403 | Dashboard API | "Pages on this origin may not call the dashboard API." The page's origin is not allowed | Serve the page through its rewrite in `appZoneRoutes.ts`, or add its exact host to the allow list in `cors.ts`. A cross-origin page cannot read this answer: the browser reports a CORS error and the client throws with `status` `null` |
 | 403 | Public API user routes | A forwarded `PolicyEngine-User-Authorization` token is a machine-to-machine token, not a user's | Forward only a signed-in user's own token there |
 | 403 | `/v2/team-reports` | "This resource requires a server credential with the team_reports:write permission": the caller is not a server whose token holds `team_reports:write` | Ask for the permission on the client's grant ("Getting a client", step 3), then drop the stored token (step 5) |
-| 404 | Dashboard API | An unknown country in `/api/metadata/{country}` | Use `us` or `uk` |
+| 404 | Dashboard API | An unknown country in `/api/metadata/{country}`, or an unknown catalog read in `/api/metadata/v2/{path}` | Use `us` or `uk`, and one of the five catalog reads |
 | 415 | Dashboard API | The body's `Content-Type` is not JSON | Send `Content-Type: application/json`; the client does |
 | 429 | Dashboard API firewall | "Too Many Requests" as text/plain, with no `Retry-After` and no CORS headers: one IP address passed a per-minute limit | Wait for the 60-second window to end before sending again; never retry at once. On another origin (localhost) the page sees a network failure with `status` `null` instead, so treat repeated `null` statuses during heavy use the same way |
 | 429 | The Public API's load balancer | Too many requests from one IP address, not JSON | Server: wait `Retry-After` when present, otherwise back off (5 s, then doubling). Requests with a bearer token skip its per-address limits on `/{country}/metadata`, `/{country}/calculate` and `/{country}/calculate-full` |
-| 502 | Dashboard API | Auth0 refused or did not answer the website's token request, the Public API could not be reached or answered with a redirect, or the Public API's answer to `POST /api/policies` named no policy ID | Retry later with back-off |
-| 502 | Public API, economy comparison | `status: "error"` with `retry_after_seconds`: the comparison failed | Show the failure; do not ask again before `retry_after_seconds` |
+| 502 | Dashboard API | The website could not get its credential, the back end could not be reached, answered with a redirect, gave a success answer that couldn't be read, or refused to read a household calculation it had accepted | Retry later with back-off |
 | 503 | Public API | `{"status":"error","message":"Authentication is unavailable"}`: it could not check the token (Auth0's signing keys unreachable, or its own settings) | Keep the token; retry with back-off. It is not a refusal of the client |
 | 503 | Dashboard API | Its own settings are missing or incomplete, for example on a website preview | Not retryable; report it to the website's maintainers |
-| 504 | Dashboard API | The back end did not finish in time (10 minutes for a household calculation on API v2, 40 s for a policy or a comparison read, 60 s for metadata) | Retry later with back-off. A household calculation has already waited 10 minutes, so a page shows the failure instead of retrying it |
+| 504 | Dashboard API | The back end did not finish in time (10 minutes for a household calculation on API v2, 40 s for each request a comparison start or read sends to API v2, and 100 s for all of them together, 60 s for metadata) | Retry later with back-off. A household calculation has already waited 10 minutes, so a page shows the failure instead of retrying it |
 
 ## Related skills
 

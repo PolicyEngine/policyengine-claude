@@ -244,9 +244,9 @@ Choose from the data patterns defined in the `policyengine-tools` skill (loaded 
 **Decision order.** Check the four options in the skill's "Data and backend patterns", in order, for each feature the dashboard computes at run time. The dashboard takes the highest-numbered one any feature needs:
 
 1. `precomputed` / `precomputed-csv` — the inputs are a small, fixed set known before deploying
-2. `policyengine-api` — the dashboard API's four operations give each result as they are: household calculations (every charted input in `axes` in the same call), a parameter reform compared with current law across the economy, or country metadata (always prefer this for standard household tools). The page calls it through `@policyengine/api-client`, never api.policyengine.org (policyengine-api-access)
-3. A new dashboard operation — the page needs a Public API route outside those four, used unchanged, that other dashboards would want too. Say so in the plan, ask for it as policyengine-api-access describes, and plan `precomputed` until it ships
-4. `custom-modal` — ONLY for outputs specific to this dashboard that the Public API's economy result doesn't include and precomputing can't cover, or a dataset the Public API doesn't serve
+2. `policyengine-api` — the dashboard API's operations give each result as they are: household calculations (every charted input in `axes` in the same call), a parameter reform compared with current law across the economy, or the country's variables, parameters and parameter values (always prefer this for standard household tools). The page calls it through `@policyengine/api-client`, never api.policyengine.org (policyengine-api-access)
+3. A new dashboard operation — the page needs a Public API route outside them, used unchanged, that other dashboards would want too. Say so in the plan, ask for it as policyengine-api-access describes, and plan `precomputed` until it ships
+4. `custom-modal` — ONLY for outputs specific to this dashboard that the dashboard API's economy result doesn't include and precomputing can't cover, or a dataset the Public API doesn't serve
 
 **Fix gaps where they are:** a structural reform goes into the country package as a contributed reform switched on by a `gov.contrib.…` parameter, and the plan uses `policyengine-api` once the Public API's model includes it; a general gap in the Public API is a change to the Public API. A server the dashboard needs for something other than PolicyEngine results (an LLM call, sending email) doesn't change its `data_pattern`.
 

@@ -141,18 +141,18 @@ so precomputed presets next to a free-input household calculator make it B.
 1. **A, precomputed files (`precomputed`, `precomputed-csv`)**, when the inputs are a small,
    fixed set known before deploying: three named bills, five preset households, a few slider
    steps.
-2. **B, the dashboard API (`policyengine-api`)**, when its four operations give each result as
+2. **B, the dashboard API (`policyengine-api`)**, when its operations give each result as
    they are: a household under current law or a parameter reform, with every charted input
-   varied by `axes` in the same call; a stored parameter reform compared with current law
-   across the economy, for one year and region, with the Public API's standard economy
-   result; storing a reform; country metadata.
+   varied by `axes` in the same call; a parameter reform compared with current law across
+   the economy, for one year and region, with API v2's economy result; the country's
+   variables, parameters and parameter values.
 3. **A new dashboard operation** (policyengine-api-access), when the page needs a Public API
-   route outside those four, used unchanged, that other dashboards would want too, such as the
+   route outside them, used unchanged, that other dashboards would want too, such as the
    budget-window comparison. "Used unchanged" means the page sends inputs the route already
    accepts and uses its answer as it comes back, with nothing computed on top. Precompute
    until it ships.
 4. **C, the dashboard's own backend (`custom-modal`)**, for what is left: outputs specific to
-   this dashboard that the Public API's economy result doesn't include and precomputing can't
+   this dashboard that the dashboard API's economy result doesn't include and precomputing can't
    cover, such as custom income brackets for a reform the user designs, or a dataset the
    Public API doesn't serve. It runs `policyengine` in its own process and doesn't call the
    Public API, so it needs no Auth0 client.
@@ -168,9 +168,9 @@ so precomputed presets next to a free-input household calculator make it B.
   sending email, doesn't move its PolicyEngine calculations off the dashboard API.
 
 **When the Public API's model is older than the release the dashboard needs** (the dashboard
-API's metadata gives the Public API's model release as `result.version`; the dashboard API's
-household calculations run on API v2's simulation service, whose model release is set
-separately and may differ, and is not in the metadata), check whether the
+API's household calculations and economy comparisons run on API v2, on the .py version API v1
+is deployed with: the `policyengine` package release API v1 pins. `GET /api/metadata/{country}`
+gives that release's country package version as `result.version`), check whether the
 `policyengine` package's model bundle is updated weekly yet. The bundle is the
 `policyengine-us` and `policyengine-uk` versions each `policyengine` release pins in its
 `models` extra; the Public API runs the bundle its `policyengine` pin names. List the
@@ -202,11 +202,13 @@ The patterns:
   `scripts/*.py` microsimulation writes to `public/data/`; the frontend imports it. Zero
   latency, works offline.
 - **B — the dashboard API** (`@policyengine/api-client`): household-level calc across
-  user-entered income/family/state, plus storing a reform and comparing it across the economy,
-  and country metadata. The page calls www.policyengine.org's dashboard API
-  (`POST /api/household/calculate`, `POST /api/policies`, `GET /api/economy/compare`,
-  `GET /api/metadata/{country}`), whose server adds PolicyEngine's credential and forwards to
-  the Public API (API v1), or, for household calculations, submits to and polls API v2. Always up to date; network latency. Never call the Public API
+  user-entered income/family/state, plus comparing a reform across the economy, and the
+  country's variables, parameters and parameter values. The page calls www.policyengine.org's
+  dashboard API (`POST /api/household/calculate`, `POST` then `GET /api/economy/compare`,
+  `GET /api/metadata/{country}`, and `GET /api/metadata/v2/{path}` for the catalog reads of
+  variables and parameters), whose server adds
+  PolicyEngine's credential and sends economy comparisons, catalog reads and household
+  calculations to API v2. Always up to date; network latency. Never call the Public API
   (api.policyengine.org) from the page. See policyengine-api-access for the operations,
   polling, allowed origins and errors, and the household shapes.
 - **C — Custom Modal backend**: number 4 above only, not structural reforms, which go into the
