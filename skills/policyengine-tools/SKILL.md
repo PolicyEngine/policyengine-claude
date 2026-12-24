@@ -245,7 +245,7 @@ import modal
 from _image_setup import snapshot_models
 app = modal.App("my-tool-workers", tags={"project": "my-tool"})  # tag every app of the tool, so its bill adds up in one query
 image = (modal.Image.debian_slim(python_version="3.11")
-         .pip_install("policyengine[us]==X.Y.Z", "pydantic")   # top-level release (>=5.0.1): pins matched country model + certified data bundle
+         .pip_install("policyengine[us]==X.Y.Z", "pydantic")   # top-level release (>=6.0.0): pins matched country model + certified data bundle
          .run_function(snapshot_models)
          .add_local_file("backend/simulation.py", remote_path="/root/simulation.py"))
 

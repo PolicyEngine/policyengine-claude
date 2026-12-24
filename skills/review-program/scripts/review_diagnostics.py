@@ -141,6 +141,7 @@ def run_cases(
             "control": control,
             "conditions": case.get("conditions", []),
             "raw_inputs": case.get("situation"),
+            **({"spm": case["spm"]} if "spm" in case else {}),
             "outputs": {},
         }
         try:
@@ -151,6 +152,8 @@ def run_cases(
             )
             record["normalized_inputs"] = normalized
             kwargs = {} if control == "current" else {"reform": controls[control]}
+            if "spm" in case:
+                kwargs["spm"] = case["spm"]
             simulation = model.Simulation(situation=normalized, **kwargs)
             for variable, period in case["outputs"].items():
                 value = simulation.calculate(variable, str(period))

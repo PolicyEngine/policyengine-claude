@@ -682,7 +682,7 @@ Install PolicyEngine from PyPI:
 uv pip install "policyengine[us]"
 ```
 
-This installs version 5.0.1 or later, which pins the US model and the
+This installs version 6.0.0 or later, which pins the US model and the
 certified Microcosm data bundle.
 ```
 

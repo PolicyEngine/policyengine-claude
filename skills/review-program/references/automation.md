@@ -135,14 +135,20 @@ uneven receipt history, give actual monthly values. Ambiguous year inputs and ov
 monthly schedules fail instead of silently overriding or guessing. Entity membership is
 preserved; declare marital/tax units appropriate to the scenario yourself.
 
+A `policyengine_us` case that asks for an SPM threshold or poverty output needs a
+`county_fips` input on its household. For a case without a county, add
+`"spm": {"geography_kind": "national"}` to the case. The helper passes the dictionary to
+`Simulation` as `spm=`; without the key it passes nothing.
+
 For regression isolation, optionally pass `controls={"prior_income_limit": PriorLimitReform}`
 and select `"control": "prior_income_limit"` on that case. Construct the Reform from the
 captured base formula in memory; the helper does not edit files or import arbitrary
 control scripts. Use descriptive names for the exact formula being reverted.
 
-The JSON records raw/normalized inputs, scenario conditions, named control, requested
-output periods, errors and timings. `CALCULATED` means execution completed, not that a
-case is legally plausible or its output correct. The caller still validates the scenario
-and expected result with source evidence. One faulty case is retained as ERROR while
-other cases run; never count it as a passing diagnostic. Timing begins after the caller's
-model import; measure the whole command separately when benchmarking startup cost.
+The JSON records raw/normalized inputs, any `spm` setting, scenario conditions, named
+control, requested output periods, errors and timings. `CALCULATED` means execution
+completed, not that a case is legally plausible or its output correct. The caller still
+validates the scenario and expected result with source evidence. One faulty case is
+retained as ERROR while other cases run; never count it as a passing diagnostic. Timing
+begins after the caller's model import; measure the whole command separately when
+benchmarking startup cost.

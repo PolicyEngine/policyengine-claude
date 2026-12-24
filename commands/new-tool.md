@@ -181,7 +181,7 @@ The dashboard API answers pages on the tool's www.policyengine.org path, on `loc
 
 Pattern C uses a **three-file backend structure** mirroring policyengine-api-v2's simulation service: a standalone image setup, a worker app, and pure simulation logic. A lightweight gateway manages job submission/polling. This avoids Modal's ~150s gateway timeout and a common crash-loop where module-level imports fail.
 
-First, look up the latest version of the top-level `policyengine` package from PyPI (must be `>=5.0.1`). Do NOT guess or use a version from memory:
+First, look up the latest version of the top-level `policyengine` package from PyPI (must be `>=6.0.0`). Do NOT guess or use a version from memory:
 
 ```bash
 pip index versions policyengine 2>/dev/null | head -1
@@ -218,7 +218,7 @@ def run_compute(params: dict) -> dict:
 
 If the tool needs **population-scale** results (statewide/national impacts), compute them
 through policyengine.py's managed path — `import policyengine as pe;
-sim = pe.us.managed_microsimulation(reform=...)` (policyengine>=5.0.1) — never a
+sim = pe.us.managed_microsimulation(reform=...)` (policyengine>=6.0.0) — never a
 directly-imported country-package `Microsimulation`, whose default dataset can lag the
 certified bundle. The managed constructor returns the same MicroSeries `.calc()` surface and
 records provenance on `sim.policyengine_bundle`; see the `policyengine` skill.

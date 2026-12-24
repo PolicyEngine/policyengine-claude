@@ -23,7 +23,7 @@ interface for both single-household calculations and population microsimulation.
 certified model + data bundle, so results are reproducible and the data provenance is known.
 
 Originally verified against policyengine 4.21.0 (2026-07); the marked examples re-run in CI
-against the latest release (5.0.1 at 2026-08). Re-verify the bundle when precision matters
+against the latest release (6.31.4 at 2026-12). Re-verify the bundle when precision matters
 (see "Checking what you're running" below).
 
 ## Every reported number is a model run
@@ -63,7 +63,7 @@ uv pip install "policyengine[uk]"   # UK model (population data needs HUGGING_FA
 uv pip install "policyengine"       # both countries
 ```
 
-Analysis always runs on the **latest released** `policyengine` (`>=5.0.1`; resolve "latest"
+Analysis always runs on the **latest released** `policyengine` (`>=6.0.0`; resolve "latest"
 from PyPI as described in "Checking what you're running"). Each release pins exactly-matched
 country-model versions and the certified data bundle, which is what makes results
 reproducible. Directly-imported country packages (`policyengine_us` / `policyengine_uk`) are
