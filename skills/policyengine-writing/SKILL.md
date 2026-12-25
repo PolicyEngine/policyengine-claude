@@ -477,6 +477,172 @@ The reform dramatically slashes child poverty
 This is Montana's largest income tax cut in history
 ```
 
+## Figures, covers and replication in posts
+
+**Charts.** Draw every chart in a policyengine.org post as a ```` ```chart ```` block: a
+JSON spec that the website renders with ui-kit's chart defaults, Inter and the PolicyEngine
+watermark. `bar`, `line` and `waterfall` draw with Recharts; `stateMap` draws a US tile
+grid. In policyengine-app-v2, the header comments of `BlogChart.tsx`, `BlogLineChart.tsx`,
+`BlogWaterfallChart.tsx` and `BlogStateMap.tsx` (under `website/src/components/blog/`)
+document each spec, and the comment in `BlogChart.tsx` lists the types. The engineering
+chart standards (`chart-standards.md` under `docs/engineering/skills/`) cover the details.
+Do not put matplotlib PNGs or Plotly JSON in new posts; when a post needs a chart type the
+website lacks, add the type with tests first. Keep each chart's numbers identical to the
+table or text beside it.
+
+**Charts elsewhere.** For a newsletter or social image, screenshot the chart as the live
+post renders it (headless Chromium at 2x), then give it the white margin that
+policyengine-content describes. A re-plot drifts from the post's labels, source line and
+styling.
+
+**Covers.** Give research posts a photographic cover: a still life of objects from the
+post's subject, with PolicyEngine teal (`#319795`, `#285E61`) only in the objects. Keep
+text, numbers, currency, logos, charts, portraits and faces out of it. Generate it with an
+image model, crop the result to 2.14:1 centered on the objects, and inspect every object
+for stray lettering. Save it in policyengine-app-v2 as an 1800×840 WebP at
+`app/public/assets/posts/<slug>/cover.webp`, and set the post's `image` in `posts.json` to
+`<slug>/cover.webp`. Never use a chart or an infographic as a cover. A product or tool
+launch may use a 1200×630 typographic card with no data graphic instead.
+
+**Scene.** Choose the setting, camera angle and light from the post's subject, so each post
+gets its own scene. Before you commit the cover, put it on a contact sheet with the covers
+of the 20 newest cards in each country feed the post joins. A `global` post joins them all.
+The website builds each feed from the `posts.json` entries and the `apps.json` entries with
+`displayWithResearch`, both under policyengine-app-v2's `app/src/data/`, and keeps the ones
+tagged with that country or `global`. The research page also lists published reports. It
+reads those from API v2, so they appear in neither file: look for them on the live research
+page, and add their pictures to the contact sheet. The home page doesn't list them. In the
+two files, a relative `image` path points under `app/public/assets/posts/`, and a full URL
+loads as written. If the new cover repeats a recent cover's setting (a desk by a window,
+say) or composition (the same camera angle and arrangement), change the scene and generate
+it again. The research page loads eight cards at a time and the home page shows five, so
+readers see neighbors side by side.
+
+**Crops.** The website fills fixed boxes with the cover (`object-fit: cover`, centered), so
+the research and home page cards show only part of it:
+
+- Research cards (`ResearchClient.tsx` under `website/src/app/[countryId]/research/`) give
+  the cover a box 260 px tall. On a 375 px phone the box runs 341 px wide and shows the
+  central 61% of the cover's width. It shows 59% on a 360 px phone and 51% on a 320 px one.
+  On screens 1408 px and wider it runs 543 px wide and shows nearly the whole cover.
+- The home page's "Expert policy analysis" block (`HomeBlogPreview.tsx` under
+  `website/src/components/home/`) shows the country's five newest posts and research apps.
+  Its two large cards hold the two newest, and each sizes the cover's box from the layout,
+  never below 200 px tall. With a cover in each, they showed the central 76% to 80% of its
+  width on 360 to 375 px phones and the whole cover from 600 to 991 px. On desktops the grid
+  row takes the taller column's height, and each large card's image fills what its own text
+  leaves. In a test at 992 px with one-word text on the left and long text on the right,
+  they showed the central 58% of the cover's width. With the left column the taller, they
+  showed all of it. Its three smaller cards stand 180 px tall, so on tablets and desktops
+  they run wider than 2.14:1 and cut the top and bottom. A 1440 px desktop shows the middle
+  57% of the cover's height, and tablets from 768 to 991 px wide show the middle 40% to 53%.
+- The article page shows the whole cover unless the post's `posts.json` entry sets
+  `hideHeaderImage` to `true`, and the post's social cards use the cover as their image.
+
+Keep the main objects inside the central 48% of the width and the middle 38% of the height,
+and leave only surface, light and shadow outside that zone. The zone fits every box above,
+even when a reader hovers over a card and the site zooms the cover 3% to 5%, so write it
+into the image prompt. Then mark the zone on the exported cover, or crop a temporary copy to
+it, and check that every main object sits inside. If one doesn't, change the composition and
+generate the cover again. Ship the full 1800×840 file, not the preview.
+
+On a 320 px phone, the research card shows 58% of a 1200×630 launch card's width. On
+tablets, the small home cards show as little as 36% of its height. Set a launch card's
+words inside the central half of its width and the middle third of its height, and check
+them the same way.
+
+Take the constraints from the two prompts below, not their scenes. The first uses the 2025
+SPM covers' setting, a light oak table by a window, and spells out the crop zone:
+
+> Photorealistic editorial still life, high three-quarter angle, on a light oak table beside
+> a window, soft diffuse morning light from the left, shallow depth of field. Group these
+> objects at the center, inside the central 48% of the frame's width and the middle 38% of
+> its height: [objects]. Leave calm empty wood and soft shadow toward every edge. Muted
+> natural palette of warm wood, white paper and soft gray, with teal (#319795 and #285E61)
+> appearing only in [two or three objects]. No legible text, numbers, currency, logos,
+> charts or faces anywhere. Wide 2.14:1 landscape (1800×840).
+
+The second shows how far the scene can move. It puts the camera at floor level on a porch
+in low autumn sun, with the objects just right of center and clear of both edges. It asks
+only for open space at the sides, with no zone on either axis. Its cover loses the cap's
+right end in the research card on a 375 px phone and the tops of the boots in the small home
+cards. Add the full zone when you adapt it. The prompt comes from a Veterans Day post on
+state income taxes on military retired pay (PolicyEngine/veterans-day-2026,
+`post/cover_prompt.md`):
+
+> Photorealistic editorial still life, camera low and close to the floor of a pale weathered
+> wooden front porch, late-afternoon November sun low from the right, warm raking light and
+> long soft shadows, shallow depth of field with the background falling into soft blur.
+> Grouped just right of center, with open space on both sides and nothing important near the
+> left or right edges: a pair of worn tan leather military boots standing side by side,
+> laces loosened; a pair of blank, unembossed steel dog tags on a ball chain draped over the
+> top of one boot; a neatly folded olive wool blanket beside them; a teal enamel camp mug
+> with a thin wisp of steam resting on the blanket; a teal knit watch cap folded next to it;
+> a plain white envelope, blank and unopened, tucked under the mug; and a few fallen oak
+> leaves scattered on the boards. Muted autumn palette of pale wood, olive, tan and soft
+> gray, with teal (#319795 and #285E61) appearing only in the mug and the knit cap. No
+> legible text, numbers, logos, brand marks, flags, stars, insignia, charts, people or faces
+> anywhere. Wide 2.14:1 landscape (1800x840); use the widest landscape format you can.
+
+**Replication detail.** Name the model, its version and its data in the body. The
+methodological transparency example below shows how to give the model and version. Put other
+package versions, script paths, commit hashes and rerun steps in footnotes. Readers then get
+what the numbers show in the body and the steps to reproduce them in the footnotes.
+
+**Post dates.** In `posts.json`, write a date as a bare day (`"2026-09-29"`) or as a day and
+a time after one space (`"2026-09-29 08:00:00"`). The site shows either as that calendar day
+in every time zone
+([policyengine-app-v2#1237](https://github.com/PolicyEngine/policyengine-app-v2/pull/1237)).
+Don't put a `T` before the time: the research list sorts dates as text, so a `T` lists an
+08:00 post above a 20:39 post from the same day. Leave out time zone offsets such as `Z` or
+`-04:00` too: a date with one shows the reader's local day, and a website test fails on it.
+
+## Grading forecasts and explaining misses
+
+When you grade a registered prediction in a post, or explain why the model missed:
+
+- **Grade what the registration names.** Use the quantity, scoring rule and benchmark
+  release it names, at the precision the source publishes. Pair each margin of error or
+  significance result with the estimate it belongs to: a level's margin doesn't measure a
+  change. When the registration commits to grading a change, grade the change, and list the
+  level miss beside it when the registration also forecasts a level. When the published
+  change falls short of statistical significance, say so.
+- **Use reruns to show which assumptions matter.** A rerun that matches the published figure
+  does not identify the right inputs; say so beside the result.
+- **Run the full model for every rerun**, and enter the changed assumption as a model input.
+  Never estimate a rerun by scaling an earlier run's output or by adding effects from
+  separate runs. Name the run or runs behind each figure.
+- **Lead with totals.** Splitting a change into parts (thresholds and resources, or one
+  income source at a time) can give different answers depending on the order of the steps.
+  Decompose each rerun from its own runs. Name the order of the steps and what each step
+  holds fixed, and label the split as order-dependent. Report a second order when it takes
+  only a few more runs, and do not assign a remaining gap to one part on the strength of the
+  baseline decomposition.
+- **Compare survey years with care.** Census reweights the CPS to new population controls.
+  The weighted count of people in a group, or of benefit recipients, can then jump for
+  reasons that have nothing to do with the economy. Keep the statistic the question asks
+  about, whether a total, a mean or a median. Use figures on common controls, such as the
+  publisher's restated earlier year, when they exist. When counts jump with the controls,
+  compare the change in a total with the change per recipient and in the number of
+  recipients, and hold the age mix fixed only when the question holds it fixed. Say when
+  the two years rest on different controls, and treat them as separate cross-sections, not
+  a panel.
+- **Show sampling error before claiming a pattern.** Pick the statistic that matches the
+  claim: the gap between the bottom decile and all earners, say, or a slope for a trend.
+  Compute it inside each draw, using the survey's replicate weights when it publishes them,
+  and give its standard error and an interval with its confidence level. Consecutive CPS
+  years share part of their sample, so say whether the variance accounts for that overlap,
+  and call an interval from independent bootstraps of each year approximate. When the
+  interval includes zero, present a rerun built on the pattern as a sensitivity check.
+- **Name each rate exactly**, with its series, periods and statistic: "CPI-U, percent change
+  from January 2024 to January 2025". For a survey amount, write "mean CPS ASEC Social
+  Security benefit per recipient aged 66 or older, percent change from calendar 2024 to
+  2025, at the 2024 recipient age mix". Use the publisher's label for a data series; change
+  it only after checking the primary source.
+- **Review before publishing.** Have an independent reviewer check every number and
+  mechanism claim against the result files and the code, and review again after each round
+  of fixes.
+
 ## Structure and Organization
 
 Follow a clear hierarchical structure with key findings up front.
@@ -783,6 +949,12 @@ Before publishing, verify:
 - [ ] Public copy describes the policy, the result, and what the reader can do; cut production, process, and work-in-progress notes
 - [ ] Remove self-referential clauses, empty contrasts, and unintroduced names or roles
 - [ ] Check mechanism claims against the code, test, or primary source
+- [ ] Draw charts as ```` ```chart ```` blocks; no chart PNGs or Plotly JSON in new posts
+- [ ] Use a photographic cover with nothing legible (or a typographic card for a launch), never a chart, and unlike recent covers
+- [ ] For a photographic cover, mark the central 48% of the exported cover's width and the middle 38% of its height, and check that every main object sits inside
+- [ ] For a launch card, mark the central half of its width and the middle third of its height, and check that every word sits inside
+- [ ] Name the model, its version and its data in the body; put other package versions, script paths, commit hashes and rerun steps in footnotes
+- [ ] For graded forecasts, lead with totals, label order-dependent splits, and give the sampling error of any pattern
 
 ## Resources
 
